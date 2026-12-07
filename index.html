@@ -5,12 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="referrer" content="no-referrer">
   <meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none';">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; connect-src https://www.googleapis.com https://oauth2.googleapis.com; manifest-src 'self'; base-uri 'none'; form-action 'none';">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Brief">
-  <meta name="description" content="Zero-dependency Material 3 standalone daily brief for iOS Safari Home Screen with local-only storage and strict HTTPS allowlist guard.">
+  <meta name="description" content="Zero-dependency Material 3 standalone daily brief for iOS Safari Home Screen. Auto-syncs read-only Google Calendar and Gmail on-device with a strict HTTPS allowlist guard.">
+  <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" id="meta-theme-light" content="#F8FAFD" media="(prefers-color-scheme: light)">
   <meta name="theme-color" id="meta-theme-dark" content="#111418" media="(prefers-color-scheme: dark)">
   <title>Daily Brief</title>
@@ -1003,40 +1004,6 @@
       color: var(--md-on-error-container);
     }
 
-    /* FAB */
-    .fab {
-      position: fixed;
-      right: calc(16px + env(safe-area-inset-right, 0px));
-      bottom: calc(92px + env(safe-area-inset-bottom, 0px));
-      z-index: 25;
-      height: 56px;
-      padding: 0 20px;
-      border-radius: 16px;
-      background: var(--md-primary-container);
-      color: var(--md-on-primary-container);
-      box-shadow: var(--md-shadow-3);
-      display: inline-flex;
-      align-items: center;
-      gap: 10px;
-      font-size: 0.9rem;
-      font-weight: 600;
-      transition: transform 150ms var(--md-ease), box-shadow 150ms var(--md-ease);
-    }
-
-    @media (min-width: 660px) {
-      .fab {
-        right: calc(50% - 310px + 16px);
-      }
-    }
-
-    .fab:active {
-      transform: scale(0.95);
-    }
-
-    .fab.hidden {
-      display: none;
-    }
-
     /* Bottom Navigation Bar (Material 3) */
     .bottom-nav {
       position: fixed;
@@ -1106,66 +1073,6 @@
       align-items: center;
       justify-content: center;
       font-variant-numeric: tabular-nums;
-    }
-
-    /* Modal Bottom Sheet */
-    .sheet-backdrop {
-      position: fixed;
-      inset: 0;
-      z-index: 40;
-      background: var(--md-scrim);
-      display: flex;
-      align-items: flex-end;
-      justify-content: center;
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity 180ms var(--md-ease);
-    }
-
-    .sheet-backdrop.open {
-      opacity: 1;
-      pointer-events: auto;
-    }
-
-    .sheet-panel {
-      width: 100%;
-      max-width: 620px;
-      max-height: 88dvh;
-      overflow-y: auto;
-      background: var(--md-surface);
-      border-radius: var(--md-radius-xl) var(--md-radius-xl) 0 0;
-      padding: 12px 20px calc(24px + env(safe-area-inset-bottom, 0px));
-      box-shadow: var(--md-shadow-3);
-      transform: translateY(24px);
-      transition: transform 220ms var(--md-ease);
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-    }
-
-    .sheet-backdrop.open .sheet-panel {
-      transform: translateY(0);
-    }
-
-    .sheet-handle {
-      width: 36px;
-      height: 4px;
-      border-radius: 99px;
-      background: var(--md-outline-variant);
-      margin: 0 auto 4px;
-    }
-
-    .sheet-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-    }
-
-    .sheet-title {
-      margin: 0;
-      font-size: 1.15rem;
-      font-weight: 600;
     }
 
     /* Snackbar */
@@ -1252,6 +1159,59 @@
       white-space: nowrap;
       border: 0;
     }
+
+    @keyframes brief-spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .spinning .icon-svg {
+      animation: brief-spin 0.9s linear infinite;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .spinning .icon-svg { animation: none; }
+    }
+
+    .fold {
+      border-radius: var(--md-radius-lg);
+      background: var(--md-surface-low);
+      padding: 0 16px;
+    }
+
+    .fold > summary {
+      list-style: none;
+      cursor: pointer;
+      min-height: 52px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.92rem;
+      font-weight: 600;
+      color: var(--md-on-surface-variant);
+    }
+
+    .fold > summary::-webkit-details-marker { display: none; }
+    .fold > summary::after { content: '+'; font-size: 1.2rem; font-weight: 500; }
+    .fold[open] > summary::after { content: '–'; }
+    .fold[open] { padding-bottom: 16px; }
+
+    .mono-box {
+      font-family: var(--md-mono);
+      font-size: 0.78rem;
+      padding: 8px 10px;
+      border-radius: var(--md-radius-sm);
+      background: var(--md-surface-container);
+      word-break: break-all;
+      user-select: all;
+      -webkit-user-select: all;
+    }
+
+    .stack-tight {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 12px;
+    }
   </style>
 </head>
 <body>
@@ -1267,6 +1227,7 @@
             <span id="shield-icon"></span>
             <span id="shield-label">HTTPS</span>
           </button>
+          <button type="button" class="icon-btn" id="sync-btn" aria-label="Sync now" title="Sync now"></button>
           <button type="button" class="icon-btn" id="theme-btn" aria-label="Toggle color theme" title="Toggle theme"></button>
         </div>
       </div>
@@ -1274,32 +1235,9 @@
 
     <main class="main" id="main-content" aria-live="polite"></main>
 
-    <button type="button" class="fab" id="paste-fab" aria-label="Paste JSON snapshot">
-      <span id="fab-icon"></span>
-      <span>Paste JSON</span>
-    </button>
-
     <nav class="bottom-nav" aria-label="Primary navigation">
       <div class="bottom-nav-inner" id="bottom-nav"></div>
     </nav>
-  </div>
-
-  <!-- Quick Paste Bottom Sheet -->
-  <div class="sheet-backdrop" id="paste-sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-heading" hidden>
-    <div class="sheet-panel">
-      <div class="sheet-handle" aria-hidden="true"></div>
-      <div class="sheet-head">
-        <h2 class="sheet-title" id="sheet-heading">Import Snapshot JSON</h2>
-        <button type="button" class="icon-btn" id="sheet-close" aria-label="Close import sheet"></button>
-      </div>
-      <p class="small-note">Stored strictly in this device's <code>localStorage</code>. All outbound URLs are verified against the strict <code>https:</code> allowlist.</p>
-      <textarea class="json-textarea" id="sheet-textarea" placeholder='Paste JSON snapshot here (code fences allowed)...' spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
-      <p class="error-inline" id="sheet-error" hidden></p>
-      <div class="btn-row">
-        <button type="button" class="m3-btn m3-btn-filled" id="sheet-save">Save Locally</button>
-        <button type="button" class="m3-btn m3-btn-tonal" id="sheet-clipboard">Paste Clipboard</button>
-      </div>
-    </div>
   </div>
 
   <div class="snackbar" id="snackbar" role="status" aria-live="polite"></div>
@@ -1314,12 +1252,35 @@
     const STORAGE_KEYS = Object.freeze({
       snapshot: 'brief_ios.snapshot.v1',
       triaged: 'brief_ios.triaged.v1',
-      prefs: 'brief_ios.prefs.v1'
+      prefs: 'brief_ios.prefs.v1',
+      clientId: 'brief_ios.client_id.v1',
+      auth: 'brief_ios.auth.v1',
+      oauthState: 'brief_ios.oauth_state.v1',
+      silentAttempt: 'brief_ios.silent_attempt.v1'
     });
 
     const MAX_JSON_BYTES = 512 * 1024;
     const MAX_URL_LENGTH = 2048;
 
+    /* Optional: a Google OAuth *Web* Client ID may be baked in here. It is a
+       public identifier (not a secret, not personal data). When empty, the
+       app asks for it once on the Data tab and keeps it in localStorage. */
+    const BAKED_CLIENT_ID = '';
+
+    /* Read-only scopes only. The app can never send, modify or delete. */
+    const OAUTH_SCOPES = Object.freeze([
+      'https://www.googleapis.com/auth/calendar.readonly',
+      'https://www.googleapis.com/auth/gmail.readonly'
+    ]);
+    const OAUTH_AUTH_ENDPOINT = 'https://accounts.google.com/o/oauth2/v2/auth';
+
+    const SYNC_INTERVAL_MS = 5 * 60 * 1000;
+    const CAL_WINDOW_HOURS = 24;
+    const GMAIL_WINDOW_HOURS = 36;
+    const SILENT_RETRY_MS = 3 * 60 * 1000;
+    const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
+
+    /* Links that may be rendered as clickable <a> elements. */
     const ALLOWED_HTTPS_RULES = Object.freeze([
       Object.freeze({ host: 'mail.google.com', pathPrefix: '/', label: 'Gmail' }),
       Object.freeze({ host: 'calendar.google.com', pathPrefix: '/', label: 'Google Calendar' }),
@@ -1329,6 +1290,18 @@
       Object.freeze({ host: 'drive.google.com', pathPrefix: '/', label: 'Google Drive' }),
       Object.freeze({ host: 'myaccount.google.com', pathPrefix: '/', label: 'Google Account' }),
       Object.freeze({ host: 'github.com', pathPrefix: '/', label: 'GitHub' })
+    ]);
+
+    /* The only endpoints fetch() may ever call (also pinned by CSP connect-src). */
+    const API_HTTPS_RULES = Object.freeze([
+      Object.freeze({ host: 'www.googleapis.com', pathPrefix: '/calendar/v3/', label: 'Calendar API (read-only)' }),
+      Object.freeze({ host: 'www.googleapis.com', pathPrefix: '/gmail/v1/users/me/', label: 'Gmail API (read-only)' }),
+      Object.freeze({ host: 'oauth2.googleapis.com', pathPrefix: '/revoke', label: 'Token revoke' })
+    ]);
+
+    /* The only page the app may navigate to for sign-in. */
+    const AUTH_HTTPS_RULES = Object.freeze([
+      Object.freeze({ host: 'accounts.google.com', pathPrefix: '/o/oauth2/v2/auth', label: 'Google Sign-in' })
     ]);
 
     function checkRuntimeTransport() {
@@ -1344,11 +1317,11 @@
         status: 'blocked',
         allowStorage: false,
         label: 'Blocked',
-        detail: 'Strict HTTPS guard active: remote non-HTTPS origin (' + (proto || 'unknown') + ') cannot import or persist personal snapshots.'
+        detail: 'Strict HTTPS guard active: remote non-HTTPS origin (' + (proto || 'unknown') + ') cannot sign in, sync or persist personal data.'
       };
     }
 
-    function validateAllowedHttpsUrl(raw) {
+    function checkHttpsAgainst(raw, rules) {
       if (typeof raw !== 'string') {
         return { ok: false, reason: 'Missing URL' };
       }
@@ -1378,13 +1351,17 @@
         return { ok: false, reason: 'Non-default port rejected (:' + parsed.port + ')' };
       }
       const host = parsed.hostname.toLowerCase();
-      const matched = ALLOWED_HTTPS_RULES.find(function (rule) {
+      const matched = rules.find(function (rule) {
         return host === rule.host && parsed.pathname.startsWith(rule.pathPrefix);
       });
       if (!matched) {
         return { ok: false, reason: 'Host/path not allowlisted (' + host + ')' };
       }
-      return { ok: true, href: parsed.href, host: host, label: matched.label };
+      return { ok: true, href: parsed.href, host: host, label: matched.label || host };
+    }
+
+    function validateAllowedHttpsUrl(raw) {
+      return checkHttpsAgainst(raw, ALLOWED_HTTPS_RULES);
     }
 
     /* =========================================================================
@@ -1400,7 +1377,8 @@
       filter: 'all',
       categoryFilter: 'all',
       search: '',
-      storageAvailable: true
+      storageAvailable: true,
+      sync: { status: 'idle', message: '' }
     };
 
     function safeReadLS(key) {
@@ -1555,6 +1533,7 @@
 
       return {
         schemaVersion: Number(rawObj.schemaVersion) || 1,
+        source: rawObj.source === 'google-api' ? 'google-api' : 'manual',
         generatedAt: generatedAt,
         window: {
           hours: windowHours,
@@ -1599,6 +1578,629 @@
       state.snapshot = normalized;
       state.categoryFilter = 'all';
       return normalized;
+    }
+
+    /* =========================================================================
+       3b. GOOGLE SIGN-IN (OAuth 2.0 implicit flow, zero libraries, read-only)
+       ========================================================================= */
+    function parseJsonSafe(text) {
+      if (!text) return null;
+      try {
+        const v = JSON.parse(text);
+        return v && typeof v === 'object' ? v : null;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function isValidClientId(id) {
+      return typeof id === 'string' && id.length < 200 && /^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$/.test(id);
+    }
+
+    function getClientId() {
+      const stored = (safeReadLS(STORAGE_KEYS.clientId) || '').trim();
+      if (isValidClientId(stored)) return stored;
+      return BAKED_CLIENT_ID;
+    }
+
+    function saveClientId(raw) {
+      const val = String(raw || '').trim();
+      if (!isValidClientId(val)) {
+        throw new Error('That does not look like a Web Client ID (expected 1234567890-abc123.apps.googleusercontent.com).');
+      }
+      const prev = getClientId();
+      if (!safeWriteLS(STORAGE_KEYS.clientId, val)) {
+        throw new Error('Could not save to localStorage on this device.');
+      }
+      if (prev && prev !== val) {
+        safeRemoveLS(STORAGE_KEYS.auth);
+      }
+      return val;
+    }
+
+    function getRedirectUri() {
+      return window.location.origin + window.location.pathname.replace(/index\.html$/, '');
+    }
+
+    function loadAuth() {
+      const a = parseJsonSafe(safeReadLS(STORAGE_KEYS.auth));
+      if (!a) return null;
+      return {
+        accessToken: typeof a.accessToken === 'string' ? a.accessToken : '',
+        expiresAt: Number(a.expiresAt) || 0,
+        email: typeof a.email === 'string' ? a.email : '',
+        connected: Boolean(a.connected),
+        needsInteraction: Boolean(a.needsInteraction),
+        grantedScopes: Array.isArray(a.grantedScopes) ? a.grantedScopes.filter(function (s) { return typeof s === 'string'; }) : []
+      };
+    }
+
+    function saveAuth(auth) {
+      return safeWriteLS(STORAGE_KEYS.auth, JSON.stringify(auth));
+    }
+
+    function tokenValid(auth) {
+      return Boolean(auth && auth.accessToken && auth.expiresAt - Date.now() > 60 * 1000);
+    }
+
+    function randomToken() {
+      const bytes = new Uint8Array(24);
+      window.crypto.getRandomValues(bytes);
+      return Array.from(bytes, function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+    }
+
+    function startGoogleAuth(silent) {
+      if (!transport.allowStorage) {
+        showSnackbar('Sign-in blocked: open this app over HTTPS.');
+        return false;
+      }
+      const clientId = getClientId();
+      if (!isValidClientId(clientId)) {
+        if (!silent) {
+          showSnackbar('Add your Google OAuth Client ID first');
+          setTab('data');
+        }
+        return false;
+      }
+      const stateValue = randomToken();
+      const stored = safeWriteLS(STORAGE_KEYS.oauthState, JSON.stringify({ value: stateValue, createdAt: Date.now(), silent: Boolean(silent) }));
+      if (!stored) {
+        showSnackbar('Sign-in needs localStorage (disable Private Browsing).');
+        return false;
+      }
+      const auth = loadAuth();
+      const p = new URLSearchParams();
+      p.set('client_id', clientId);
+      p.set('redirect_uri', getRedirectUri());
+      p.set('response_type', 'token');
+      p.set('scope', OAUTH_SCOPES.join(' '));
+      p.set('include_granted_scopes', 'true');
+      p.set('state', stateValue);
+      if (auth && auth.email) p.set('login_hint', auth.email);
+      if (silent) p.set('prompt', 'none');
+      const check = checkHttpsAgainst(OAUTH_AUTH_ENDPOINT + '?' + p.toString(), AUTH_HTTPS_RULES);
+      if (!check.ok) {
+        showSnackbar('Sign-in URL blocked by guard: ' + check.reason);
+        return false;
+      }
+      window.location.assign(check.href);
+      return true;
+    }
+
+    function handleOAuthRedirect() {
+      const hash = String(window.location.hash || '');
+      const search = String(window.location.search || '');
+      let params = null;
+      if (/^#(?:.*&)?(access_token|error|state)=/.test(hash)) {
+        params = new URLSearchParams(hash.slice(1));
+      } else if (/^\?(?:.*&)?(error|state)=/.test(search)) {
+        params = new URLSearchParams(search.slice(1));
+      }
+      if (!params) return { kind: 'none' };
+
+      // Strip the token from the address bar / history immediately.
+      try {
+        window.history.replaceState(null, '', window.location.pathname);
+      } catch (_) {
+        window.location.hash = '';
+      }
+
+      const stored = parseJsonSafe(safeReadLS(STORAGE_KEYS.oauthState));
+      safeRemoveLS(STORAGE_KEYS.oauthState);
+      const returnedState = params.get('state') || '';
+      if (!transport.allowStorage || !stored || typeof stored.value !== 'string' || !stored.value ||
+          returnedState !== stored.value || !(Date.now() - Number(stored.createdAt) < OAUTH_STATE_TTL_MS)) {
+        return { kind: 'rejected', message: 'Sign-in response rejected (state mismatch or expired). Try Connect again.' };
+      }
+      const silent = Boolean(stored.silent);
+      const prev = loadAuth() || { accessToken: '', expiresAt: 0, email: '', connected: false, needsInteraction: false, grantedScopes: [] };
+
+      const err = params.get('error');
+      if (err) {
+        if (/^(interaction_required|login_required|consent_required|account_selection_required)$/.test(err)) {
+          prev.needsInteraction = true;
+          saveAuth(prev);
+          return { kind: 'error', silent: silent, message: 'Google needs you to sign in again — tap Reconnect.' };
+        }
+        if (err === 'access_denied') {
+          return { kind: 'error', silent: silent, message: 'Google access was not granted.' };
+        }
+        return { kind: 'error', silent: silent, message: 'Google sign-in error: ' + err.slice(0, 60) };
+      }
+
+      const token = params.get('access_token') || '';
+      if (!token || token.length > 4096 || !/^[A-Za-z0-9._~+\/-]+=*$/.test(token)) {
+        return { kind: 'rejected', message: 'Sign-in response rejected (no valid token).' };
+      }
+      const expiresIn = Math.min(Math.max(Number(params.get('expires_in')) || 3600, 60), 3600);
+      const granted = (params.get('scope') || '').split(/\s+/).filter(Boolean);
+      const missing = granted.length ? OAUTH_SCOPES.filter(function (s) { return granted.indexOf(s) === -1; }) : [];
+
+      saveAuth({
+        accessToken: token,
+        expiresAt: Date.now() + expiresIn * 1000,
+        email: prev.email,
+        connected: true,
+        needsInteraction: false,
+        grantedScopes: granted.length ? OAUTH_SCOPES.filter(function (s) { return granted.indexOf(s) !== -1; }) : OAUTH_SCOPES.slice()
+      });
+
+      if (missing.length) {
+        const names = missing.map(function (s) { return /gmail/.test(s) ? 'Gmail' : 'Calendar'; }).join(' + ');
+        return { kind: 'success', silent: silent, message: 'Connected, but ' + names + ' access was not ticked. Reconnect and allow it.' };
+      }
+      return { kind: 'success', silent: silent, message: silent ? '' : 'Google connected (read-only). Syncing…' };
+    }
+
+    function maybeSilentReauth() {
+      const auth = loadAuth();
+      if (!auth || !auth.connected || auth.needsInteraction) return false;
+      if (!isValidClientId(getClientId())) return false;
+      if (navigator.onLine === false) return false;
+      if (document.visibilityState === 'hidden') return false;
+      const last = Number(safeReadLS(STORAGE_KEYS.silentAttempt)) || 0;
+      if (Date.now() - last < SILENT_RETRY_MS) return false;
+      safeWriteLS(STORAGE_KEYS.silentAttempt, String(Date.now()));
+      return startGoogleAuth(true);
+    }
+
+    function disconnectGoogle() {
+      const auth = loadAuth();
+      if (auth && auth.accessToken) {
+        const check = checkHttpsAgainst('https://oauth2.googleapis.com/revoke', API_HTTPS_RULES);
+        if (check.ok) {
+          try {
+            fetch(check.href, {
+              method: 'POST',
+              mode: 'no-cors',
+              credentials: 'omit',
+              cache: 'no-store',
+              referrerPolicy: 'no-referrer',
+              headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+              body: 'token=' + encodeURIComponent(auth.accessToken)
+            }).catch(function () { /* best effort */ });
+          } catch (_) { /* best effort */ }
+        }
+      }
+      safeRemoveLS(STORAGE_KEYS.auth);
+      safeRemoveLS(STORAGE_KEYS.snapshot);
+      safeRemoveLS(STORAGE_KEYS.oauthState);
+      safeRemoveLS(STORAGE_KEYS.silentAttempt);
+      state.snapshot = null;
+      state.sync = { status: 'idle', message: '' };
+    }
+
+    /* =========================================================================
+       3c. READ-ONLY SYNC (Calendar + scoped Gmail watchlist, on-device only)
+       ========================================================================= */
+    async function apiGet(path, params, token) {
+      const u = new URL('https://www.googleapis.com' + path);
+      Object.keys(params || {}).forEach(function (k) {
+        const v = params[k];
+        if (v === undefined || v === null || v === '') return;
+        if (Array.isArray(v)) {
+          v.forEach(function (x) { u.searchParams.append(k, String(x)); });
+        } else {
+          u.searchParams.set(k, String(v));
+        }
+      });
+      const check = checkHttpsAgainst(u.href, API_HTTPS_RULES);
+      if (!check.ok) {
+        throw new Error('API call blocked by guard: ' + check.reason);
+      }
+      const res = await fetch(check.href, {
+        method: 'GET',
+        mode: 'cors',
+        credentials: 'omit',
+        cache: 'no-store',
+        redirect: 'error',
+        referrerPolicy: 'no-referrer',
+        headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' }
+      });
+      if (!res.ok) {
+        const e = new Error('HTTP ' + res.status);
+        e.status = res.status;
+        throw e;
+      }
+      return res.json();
+    }
+
+    async function mapLimit(items, limit, fn) {
+      const out = new Array(items.length);
+      let next = 0;
+      async function worker() {
+        while (next < items.length) {
+          const i = next++;
+          try {
+            out[i] = { ok: true, value: await fn(items[i], i) };
+          } catch (err) {
+            out[i] = { ok: false, error: err };
+          }
+        }
+      }
+      const workers = [];
+      for (let w = 0; w < Math.min(limit, items.length); w++) workers.push(worker());
+      await Promise.all(workers);
+      return out;
+    }
+
+    function eventTime(t) {
+      if (!t || typeof t !== 'object') return '';
+      if (typeof t.dateTime === 'string') return t.dateTime;
+      if (typeof t.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(t.date)) return t.date + 'T00:00:00';
+      return '';
+    }
+
+    function rsvpLabel(ev) {
+      const me = Array.isArray(ev.attendees) ? ev.attendees.find(function (a) { return a && a.self; }) : null;
+      if (!me) return '';
+      return ({ accepted: 'Accepted', tentative: 'Maybe', needsAction: 'Not responded', declined: 'Declined' })[me.responseStatus] || '';
+    }
+
+    function isDeclined(ev) {
+      return rsvpLabel(ev) === 'Declined';
+    }
+
+    async function fetchCalendarSection(token, now) {
+      const timeMin = now.toISOString();
+      const timeMaxDate = new Date(now.getTime() + CAL_WINDOW_HOURS * 3600 * 1000);
+      const timeMax = timeMaxDate.toISOString();
+      const list = await apiGet('/calendar/v3/users/me/calendarList', { minAccessRole: 'reader', maxResults: 100 }, token);
+      const cals = (Array.isArray(list.items) ? list.items : []).filter(function (c) {
+        return c && typeof c.id === 'string' && !c.hidden && (c.primary || c.selected === true);
+      }).slice(0, 25);
+      const nameOf = function (c) { return c.primary ? 'Primary' : String(c.summaryOverride || c.summary || 'Calendar'); };
+
+      const results = await mapLimit(cals, 4, function (c) {
+        return apiGet('/calendar/v3/calendars/' + encodeURIComponent(c.id) + '/events', {
+          timeMin: timeMin, timeMax: timeMax, singleEvents: 'true', orderBy: 'startTime', maxResults: 50
+        }, token);
+      });
+
+      let primaryFailed = null;
+      const events = [];
+      results.forEach(function (r, i) {
+        const c = cals[i];
+        if (!r.ok) {
+          if (c.primary) primaryFailed = r.error;
+          return;
+        }
+        (Array.isArray(r.value.items) ? r.value.items : []).forEach(function (ev) {
+          if (!ev || ev.status === 'cancelled' || isDeclined(ev) || ev.eventType === 'workingLocation') return;
+          events.push({
+            id: String(ev.id || '') + '@' + i,
+            title: ev.summary || '(No title)',
+            start: eventTime(ev.start),
+            end: eventTime(ev.end),
+            allDay: Boolean(ev.start && ev.start.date && !ev.start.dateTime),
+            location: ev.location || '',
+            calendar: nameOf(c),
+            status: ev.status || 'confirmed',
+            rsvp: rsvpLabel(ev),
+            url: ev.htmlLink || '',
+            meetUrl: ev.hangoutLink || ''
+          });
+        });
+      });
+      if (primaryFailed) throw primaryFailed;
+      events.sort(function (a, b) { return (Date.parse(a.start) || 0) - (Date.parse(b.start) || 0); });
+
+      let nextUpcoming = null;
+      if (events.length === 0) {
+        try {
+          const nx = await apiGet('/calendar/v3/calendars/primary/events', {
+            timeMin: timeMax,
+            timeMax: new Date(timeMaxDate.getTime() + 30 * 86400 * 1000).toISOString(),
+            singleEvents: 'true', orderBy: 'startTime', maxResults: 5
+          }, token);
+          const first = (Array.isArray(nx.items) ? nx.items : []).find(function (ev) {
+            return ev && ev.status !== 'cancelled' && !isDeclined(ev) && ev.eventType !== 'workingLocation';
+          });
+          if (first) {
+            nextUpcoming = { title: first.summary || '(No title)', start: eventTime(first.start), end: eventTime(first.end), location: first.location || '', url: first.htmlLink || '' };
+          }
+        } catch (_) { /* optional */ }
+      }
+
+      return {
+        calendarCount: cals.length,
+        checkedCalendars: cals.map(nameOf),
+        events: events,
+        nextUpcoming: nextUpcoming
+      };
+    }
+
+    function decodeEntities(s) {
+      const named = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+      return String(s || '').replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, function (m, code) {
+        if (code[0] === '#') {
+          const n = code[1].toLowerCase() === 'x' ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10);
+          return (n > 0 && n < 0x110000) ? String.fromCodePoint(n) : m;
+        }
+        const v = named[code.toLowerCase()];
+        return v === undefined ? m : v;
+      });
+    }
+
+    function classifyMessage(msg) {
+      const from = String(msg.from || '');
+      const subject = String(msg.subject || '');
+      const text = subject + ' ' + String(msg.snippet || '');
+      const hasList = Boolean(msg.hasListHeaders);
+      let category = '';
+      let priority = 'low';
+      let actionNeeded = false;
+
+      const securitySender = /(@accounts\.google\.com|no-reply@google\.com|noreply@github\.com|security@)/i.test(from);
+      const securitySubject = /(security alert|critical alert|new sign-?in|sign-?in attempt|signed in|verify|verification code|new device|password|2-step|two-factor|2fa|suspicious|recovery (email|phone)|access token|ssh key|personal access)/i.test(subject);
+      const recruitSender = /(greenhouse|lever\.co|myworkday|workday|smartrecruiters|ashbyhq|icims|jobvite|hackerrank|hackerearth|codesignal|mettl|talent|recruit|careers@|jobs@|hr@)/i.test(from);
+
+      if (securitySender || (securitySubject && !hasList)) {
+        category = 'Security';
+        if (/shared some google account data/i.test(subject)) {
+          priority = 'low';
+        } else {
+          priority = 'high';
+          actionNeeded = /(verify|new sign-?in|new device|suspicious|password|critical)/i.test(subject);
+        }
+      } else if (/(transaction|spent|debited|credited|statement|invoice|receipt|refund|\bbill\b|payment|\bupi\b|e-?mandate|autopay)/i.test(subject) &&
+                 (!hasList || /(debited|credited|transaction|upi|spent)/i.test(subject))) {
+        category = 'Finance';
+        priority = /(failed|declined|overdue|suspicious|unauthori[sz]ed)/i.test(subject) ? 'high' : 'medium';
+        actionNeeded = /(due|overdue|failed|declined|action required)/i.test(subject);
+      } else if ((/(application|applying|applied|interview|recruit|candidate|offer letter|\boffer\b|assessment|online test|coding test|next steps|shortlist)/i.test(subject) && !hasList) || recruitSender) {
+        category = 'Recruiting';
+        priority = /(interview|offer|assessment|online test|coding test|shortlist)/i.test(subject) ? 'high' : 'medium';
+        actionNeeded = /(interview|assessment|test|next steps|schedule|complete)/i.test(subject);
+      } else if (/(drive-shares|docs\.google\.com|comments-noreply|drive-noreply)/i.test(from) ||
+                 /(shared with you|share request|requests? access|commented|mentioned you|assigned you|invited you to (edit|comment|view))/i.test(subject)) {
+        category = 'Docs';
+        priority = 'medium';
+        actionNeeded = /(request|assigned|mentioned)/i.test(subject);
+      } else if (/(\bjobs?\b|opening|opportunit|placement|hiring|alumni|referral|internship)/i.test(text) &&
+                 (!hasList || /(placement|alumni|referral)/i.test(subject))) {
+        category = 'Career';
+        priority = 'low';
+      } else if (hasList) {
+        return null;
+      } else {
+        category = 'Other';
+        priority = 'low';
+      }
+
+      if (!msg.unread) {
+        priority = priority === 'high' ? 'medium' : 'low';
+      }
+      return { category: category, priority: priority, actionNeeded: actionNeeded };
+    }
+
+    function redactCodes(text, force) {
+      const s = String(text || '');
+      if (!force && !/(code|otp|verification|\bpin\b|passcode)/i.test(s)) return s;
+      return s.replace(/\b\d{4,8}\b/g, '••••');
+    }
+
+    async function fetchGmailSection(token, now) {
+      const profile = await apiGet('/gmail/v1/users/me/profile', {}, token);
+      const email = typeof profile.emailAddress === 'string' ? profile.emailAddress : '';
+      if (email) {
+        const a = loadAuth();
+        if (a && a.email !== email) {
+          a.email = email;
+          saveAuth(a);
+        }
+      }
+      const after = Math.floor((now.getTime() - GMAIL_WINDOW_HOURS * 3600 * 1000) / 1000);
+      const list = await apiGet('/gmail/v1/users/me/messages', {
+        q: 'in:inbox category:primary after:' + after,
+        maxResults: 40
+      }, token);
+      const refs = (Array.isArray(list.messages) ? list.messages : []).filter(function (m) {
+        return m && /^[0-9a-f]+$/i.test(String(m.id || ''));
+      });
+
+      const metas = await mapLimit(refs, 6, function (m) {
+        return apiGet('/gmail/v1/users/me/messages/' + encodeURIComponent(m.id), {
+          format: 'metadata',
+          metadataHeaders: ['From', 'Subject', 'Date', 'List-Unsubscribe', 'List-Id']
+        }, token);
+      });
+      const okMetas = metas.filter(function (r) { return r.ok; }).map(function (r) { return r.value; });
+      if (refs.length && !okMetas.length) {
+        throw (metas[0] && metas[0].error) || new Error('Gmail metadata unavailable');
+      }
+
+      const threads = {};
+      okMetas.forEach(function (m) {
+        const tid = String(m.threadId || m.id);
+        const t = threads[tid] || (threads[tid] = { newest: null, count: 0, anyUnread: false });
+        t.count += 1;
+        if (Array.isArray(m.labelIds) && m.labelIds.indexOf('UNREAD') !== -1) t.anyUnread = true;
+        if (!t.newest || Number(m.internalDate) > Number(t.newest.internalDate)) t.newest = m;
+      });
+
+      const watchlist = [];
+      Object.keys(threads).forEach(function (tid) {
+        const t = threads[tid];
+        const m = t.newest;
+        const headers = {};
+        ((m.payload && Array.isArray(m.payload.headers)) ? m.payload.headers : []).forEach(function (h) {
+          if (h && typeof h.name === 'string') headers[h.name.toLowerCase()] = String(h.value || '');
+        });
+        const subjectRaw = headers.subject || '(No subject)';
+        const snippetRaw = decodeEntities(m.snippet || '');
+        const cls = classifyMessage({
+          from: headers.from || '',
+          subject: subjectRaw,
+          snippet: snippetRaw,
+          unread: t.anyUnread,
+          hasListHeaders: Boolean(headers['list-unsubscribe'] || headers['list-id'])
+        });
+        if (!cls) return;
+        const isSec = cls.category === 'Security';
+        watchlist.push({
+          id: tid + '.' + String(m.id),
+          category: cls.category,
+          priority: cls.priority,
+          unread: t.anyUnread,
+          actionNeeded: cls.actionNeeded,
+          from: headers.from || 'Unknown sender',
+          subject: redactCodes(subjectRaw, isSec) + (t.count > 1 ? ' (' + t.count + ')' : ''),
+          receivedAt: new Date(Number(m.internalDate) || Date.parse(headers.date) || Date.now()).toISOString(),
+          summary: redactCodes(snippetRaw, isSec),
+          url: 'https://mail.google.com/mail/?authuser=' + encodeURIComponent(email) + '#all/' + encodeURIComponent(tid)
+        });
+      });
+
+      return {
+        scope: 'Primary inbox · last ' + GMAIL_WINDOW_HOURS + 'h · security, finance, recruiting, docs & career · promotions/newsletters excluded',
+        queryWindowHours: GMAIL_WINDOW_HOURS,
+        watchlist: watchlist
+      };
+    }
+
+    function describeSyncError(section, err) {
+      const status = err && err.status;
+      if (status === 401) return section + ': session expired';
+      if (status === 403) return section + ': access denied (enable the ' + section + ' API and allow access when connecting)';
+      if (status === 429) return section + ': rate limited, will retry';
+      if (err && err.name === 'TypeError') return section + ': network unavailable';
+      return section + ': ' + (err && err.message ? err.message : 'failed');
+    }
+
+    function pruneTriaged() {
+      const cutoff = Date.now() - 7 * 86400 * 1000;
+      let changed = false;
+      Object.keys(state.triaged).forEach(function (k) {
+        const t = Date.parse(state.triaged[k]) || 0;
+        if (t < cutoff) {
+          delete state.triaged[k];
+          changed = true;
+        }
+      });
+      if (changed) safeWriteLS(STORAGE_KEYS.triaged, JSON.stringify(state.triaged));
+    }
+
+    let syncInFlight = null;
+
+    function runSync() {
+      if (syncInFlight) return syncInFlight;
+      if (!transport.allowStorage) return Promise.resolve(false);
+      const auth = loadAuth();
+      if (!tokenValid(auth)) {
+        if (!maybeSilentReauth()) softRender();
+        return Promise.resolve(false);
+      }
+      state.sync = { status: 'syncing', message: '' };
+      softRender();
+
+      syncInFlight = (async function () {
+        const now = new Date();
+        const prevRaw = parseJsonSafe(safeReadLS(STORAGE_KEYS.snapshot));
+        const settled = await Promise.allSettled([
+          fetchCalendarSection(auth.accessToken, now),
+          fetchGmailSection(auth.accessToken, now)
+        ]);
+        const calRes = settled[0];
+        const mailRes = settled[1];
+        const failures = settled.filter(function (r) { return r.status === 'rejected'; });
+
+        if (failures.some(function (r) { return r.reason && r.reason.status === 401; })) {
+          const a = loadAuth();
+          if (a) {
+            a.expiresAt = 0;
+            a.accessToken = '';
+            saveAuth(a);
+          }
+          state.sync = { status: 'error', message: 'Google session expired.' };
+          if (!maybeSilentReauth()) softRender();
+          return false;
+        }
+
+        if (failures.length === 2) {
+          state.sync = {
+            status: 'error',
+            message: [describeSyncError('Calendar', calRes.reason), describeSyncError('Gmail', mailRes.reason)].join(' · ')
+          };
+          return false;
+        }
+
+        const messages = [];
+        let calendar = calRes.status === 'fulfilled' ? calRes.value : null;
+        let gmail = mailRes.status === 'fulfilled' ? mailRes.value : null;
+        if (!calendar) {
+          messages.push(describeSyncError('Calendar', calRes.reason));
+          calendar = (prevRaw && prevRaw.calendar) || { calendarCount: 0, checkedCalendars: [], events: [] };
+        }
+        if (!gmail) {
+          messages.push(describeSyncError('Gmail', mailRes.reason));
+          gmail = (prevRaw && prevRaw.gmail) || { scope: 'Gmail unavailable', queryWindowHours: GMAIL_WINDOW_HOURS, watchlist: [] };
+        }
+
+        const raw = {
+          schemaVersion: 1,
+          source: 'google-api',
+          generatedAt: now.toISOString(),
+          window: {
+            hours: CAL_WINDOW_HOURS,
+            start: now.toISOString(),
+            end: new Date(now.getTime() + CAL_WINDOW_HOURS * 3600 * 1000).toISOString(),
+            timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+          },
+          calendar: calendar,
+          gmail: gmail
+        };
+        const normalized = normalizeSnapshot(raw);
+        const text = JSON.stringify(raw);
+        if (text.length <= MAX_JSON_BYTES) safeWriteLS(STORAGE_KEYS.snapshot, text);
+        state.snapshot = normalized;
+        pruneTriaged();
+        state.sync = messages.length
+          ? { status: 'partial', message: messages.join(' · ') }
+          : { status: 'ok', message: '' };
+        return true;
+      })().catch(function (err) {
+        state.sync = { status: 'error', message: 'Sync failed: ' + (err && err.message ? err.message : 'unknown error') };
+        return false;
+      }).finally(function () {
+        syncInFlight = null;
+        softRender();
+      });
+      return syncInFlight;
+    }
+
+    function autoRefresh(reason) {
+      if (!transport.allowStorage) return;
+      const auth = loadAuth();
+      if (!auth || !auth.connected) return;
+      if (tokenValid(auth)) {
+        const age = state.snapshot ? Date.now() - (Date.parse(state.snapshot.generatedAt) || 0) : Infinity;
+        if (reason === 'launch' || age >= SYNC_INTERVAL_MS - 5000) runSync();
+      } else if (reason !== 'interval') {
+        if (!maybeSilentReauth()) softRender();
+      } else {
+        softRender();
+      }
     }
 
     /* =========================================================================
@@ -1721,7 +2323,8 @@
       search: ['M11 5a6 6 0 1 0 0 12 6 6 0 0 0 0-12z', 'M20 20l-4.35-4.35'],
       pin: ['M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10z', 'M12 11a2 2 0 1 0 0-4 2 2 0 0 0 0 4z'],
       video: ['M4 7h11a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z', 'M17 10l5-3v10l-5-3z'],
-      spark: ['M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2L12 3z']
+      spark: ['M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2L12 3z'],
+      refresh: ['M20 11a8 8 0 1 0-2.34 5.66', 'M20 4v7h-7']
     });
 
     function makeIcon(name, small) {
@@ -1799,7 +2402,7 @@
     function isSnapshotStale(iso) {
       const d = safeDate(iso);
       if (!d) return false;
-      return (Date.now() - d.getTime()) > 24 * 3600 * 1000;
+      return (Date.now() - d.getTime()) > 2 * 3600 * 1000;
     }
 
     /* =========================================================================
@@ -1994,24 +2597,137 @@
       return card;
     }
 
+    function buildMonoValue(label, value) {
+      const wrap = el('div', '');
+      wrap.appendChild(el('p', 'small-note', label));
+      const box = el('div', 'mono-box', value);
+      wrap.appendChild(box);
+      return wrap;
+    }
+
+    function buildCloudValues() {
+      const wrap = el('div', 'stack-tight');
+      wrap.appendChild(buildMonoValue('Authorized JavaScript origin', window.location.origin));
+      wrap.appendChild(buildMonoValue('Authorized redirect URI', getRedirectUri()));
+      return wrap;
+    }
+
+    function buildSetupSteps() {
+      const steps = el('ol', 'step-list');
+      [
+        'console.cloud.google.com → create a project (free).',
+        'APIs & Services → enable "Gmail API" and "Google Calendar API".',
+        'Google Auth Platform → Branding: app name + your email (External). Audience: add yourself as a test user (or Publish app to avoid weekly re-consent).',
+        'Data Access → add scopes gmail.readonly and calendar.readonly.',
+        'Clients → Create client → Web application. Add the origin and redirect URI shown below.',
+        'Copy the Client ID and paste it here, then tap Connect.'
+      ].forEach(function (s) { steps.appendChild(el('li', '', s)); });
+      return steps;
+    }
+
+    function buildClientIdForm(onSaved) {
+      const wrap = el('div', 'stack-tight');
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'text-input';
+      input.placeholder = '1234567890-abc123.apps.googleusercontent.com';
+      input.autocomplete = 'off';
+      input.spellcheck = false;
+      input.setAttribute('autocapitalize', 'off');
+      input.setAttribute('autocorrect', 'off');
+      input.setAttribute('aria-label', 'Google OAuth Web Client ID');
+      input.value = getClientId();
+      wrap.appendChild(input);
+      const err = el('p', 'error-inline', '');
+      err.hidden = true;
+      wrap.appendChild(err);
+      const row = el('div', 'btn-row');
+      const save = el('button', 'm3-btn m3-btn-tonal m3-btn-sm', 'Save Client ID');
+      save.type = 'button';
+      save.disabled = !transport.allowStorage;
+      save.addEventListener('click', function () {
+        err.hidden = true;
+        try {
+          saveClientId(input.value);
+          input.blur();
+          showSnackbar('Client ID saved on this device');
+          if (onSaved) onSaved();
+          render();
+        } catch (e) {
+          err.textContent = e.message;
+          err.hidden = false;
+        }
+      });
+      row.appendChild(save);
+      wrap.appendChild(row);
+      return wrap;
+    }
+
+    function buildConnectButton(label) {
+      const btn = el('button', 'm3-btn m3-btn-filled', label || 'Connect Google (read-only)');
+      btn.type = 'button';
+      btn.disabled = !transport.allowStorage;
+      btn.addEventListener('click', function () { startGoogleAuth(false); });
+      return btn;
+    }
+
     function buildEmptySnapshotState() {
       const box = el('section', 'empty-card');
       const iconWrap = el('div', 'empty-icon');
-      iconWrap.appendChild(makeIcon('spark'));
+      iconWrap.appendChild(makeIcon(state.sync.status === 'syncing' ? 'refresh' : 'spark'));
+      if (state.sync.status === 'syncing') iconWrap.classList.add('spinning');
       box.appendChild(iconWrap);
-      box.appendChild(el('h2', 'empty-title', 'No snapshot loaded yet'));
-      box.appendChild(el('p', 'empty-desc', 'This page ships with zero personal data. Paste a fresh read-only Calendar + Gmail watchlist JSON snapshot to store it privately in this device\'s localStorage.'));
 
-      const row = el('div', 'btn-row');
-      const pasteBtn = el('button', 'm3-btn m3-btn-filled', 'Paste JSON Snapshot');
-      pasteBtn.type = 'button';
-      pasteBtn.disabled = !transport.allowStorage;
-      pasteBtn.addEventListener('click', openPasteSheet);
-      row.appendChild(pasteBtn);
+      const auth = loadAuth();
+      const hasClient = isValidClientId(getClientId());
 
-      const demoBtn = el('button', 'm3-btn m3-btn-tonal', 'Load Generic Demo');
+      if (!transport.allowStorage) {
+        box.appendChild(el('h2', 'empty-title', 'HTTPS required'));
+        box.appendChild(el('p', 'empty-desc', transport.detail));
+        return box;
+      }
+
+      if (state.sync.status === 'syncing') {
+        box.appendChild(el('h2', 'empty-title', 'Syncing…'));
+        box.appendChild(el('p', 'empty-desc', 'Reading your next 24h of Calendar and the scoped Gmail watchlist directly from Google on this device.'));
+        return box;
+      }
+
+      if (!hasClient) {
+        box.appendChild(el('h2', 'empty-title', 'One-time setup'));
+        box.appendChild(el('p', 'empty-desc', 'This app syncs on its own straight from Google to this phone — nothing personal touches GitHub. It needs your own free Google OAuth Client ID once (~5 min).'));
+        const left = el('div', '');
+        left.style.textAlign = 'left';
+        left.style.width = '100%';
+        left.appendChild(buildSetupSteps());
+        left.appendChild(buildCloudValues());
+        left.appendChild(buildClientIdForm());
+        box.appendChild(left);
+      } else if (auth && auth.connected) {
+        box.appendChild(el('h2', 'empty-title', state.sync.status === 'error' ? 'Sync problem' : 'Almost there'));
+        box.appendChild(el('p', 'empty-desc', state.sync.message || 'Your Google session needs a refresh before the first sync.'));
+        const row = el('div', 'btn-row');
+        if (tokenValid(auth)) {
+          const retry = el('button', 'm3-btn m3-btn-filled', 'Sync now');
+          retry.type = 'button';
+          retry.addEventListener('click', function () { runSync(); });
+          row.appendChild(retry);
+        } else {
+          row.appendChild(buildConnectButton('Reconnect Google'));
+        }
+        box.appendChild(row);
+      } else {
+        box.appendChild(el('h2', 'empty-title', 'Connect Google'));
+        box.appendChild(el('p', 'empty-desc', 'Sign in once with read-only access to Calendar and Gmail. After that the brief refreshes automatically whenever you open it.'));
+        const row = el('div', 'btn-row');
+        row.appendChild(buildConnectButton());
+        box.appendChild(row);
+      }
+
+      const demoRow = el('div', 'btn-row');
+      demoRow.style.marginTop = '8px';
+      const demoBtn = el('button', 'm3-btn m3-btn-outlined m3-btn-sm', 'Preview with demo data');
       demoBtn.type = 'button';
-      demoBtn.disabled = !transport.allowStorage;
       demoBtn.addEventListener('click', function () {
         try {
           parseAndStoreSnapshot(JSON.stringify(buildDemoSnapshot(), null, 2));
@@ -2021,9 +2737,8 @@
           showSnackbar(err.message);
         }
       });
-      row.appendChild(demoBtn);
-
-      box.appendChild(row);
+      demoRow.appendChild(demoBtn);
+      box.appendChild(demoRow);
       return box;
     }
 
@@ -2075,7 +2790,7 @@
       const left = el('div', 'meta-strip-left');
       const dot = el('span', 'fresh-dot' + (isSnapshotStale(snap.generatedAt) ? ' stale' : ''));
       left.appendChild(dot);
-      left.appendChild(el('span', '', 'Pulled ' + formatRelativeAge(snap.generatedAt) + ' · ' + tz));
+      left.appendChild(el('span', '', 'Synced ' + formatRelativeAge(snap.generatedAt) + ' · ' + tz));
       strip.appendChild(left);
       if (snap.guardAudit.blocked.length > 0) {
         strip.appendChild(el('span', 'badge badge-high', snap.guardAudit.blocked.length + ' link blocked'));
@@ -2282,10 +2997,85 @@
     }
 
     function renderDataTab(main, snap) {
-      // 1. Snapshot Import & Storage Card
-      const importCard = el('section', 'm3-card');
-      importCard.appendChild(el('h2', 'section-title', 'Local Snapshot (localStorage)'));
-      importCard.appendChild(el('p', 'small-note', 'Paste a fresh read-only 24h Calendar + Gmail watchlist JSON snapshot. Data stays strictly on this device.'));
+      // 0. Google Connection (auto-sync)
+      const auth = loadAuth();
+      const hasClient = isValidClientId(getClientId());
+      const valid = tokenValid(auth);
+      const connCard = el('section', 'm3-card');
+      connCard.appendChild(el('h2', 'section-title', 'Google Connection (auto-sync)'));
+      connCard.appendChild(el('p', 'small-note', 'Read-only. Your phone talks to Google directly; nothing personal is sent to GitHub or any other server.'));
+
+      let statusText = 'Not connected';
+      if (auth && auth.connected) {
+        if (auth.needsInteraction) statusText = 'Sign-in needed';
+        else if (valid) statusText = 'Connected · token ~' + Math.max(1, Math.round((auth.expiresAt - Date.now()) / 60000)) + ' min left';
+        else statusText = 'Connected · refreshing on next open';
+      }
+      const kvConn = el('div', '');
+      kvConn.style.marginTop = '8px';
+      [
+        ['Status', statusText],
+        ['Account', (auth && auth.email) || '—'],
+        ['Last sync', snap && snap.source === 'google-api' ? formatRelativeAge(snap.generatedAt) : '—'],
+        ['Auto-sync', 'On open + every 5 min while visible'],
+        ['Scopes', 'calendar.readonly · gmail.readonly']
+      ].forEach(function (r) {
+        const row = el('div', 'kv-row');
+        row.appendChild(el('span', 'muted', r[0]));
+        row.appendChild(el('span', 'kv-val', r[1]));
+        kvConn.appendChild(row);
+      });
+      connCard.appendChild(kvConn);
+
+      if (state.sync.message && (state.sync.status === 'error' || state.sync.status === 'partial')) {
+        const errLine = el('p', 'error-inline', state.sync.message);
+        errLine.style.marginTop = '8px';
+        connCard.appendChild(errLine);
+      }
+
+      const connRow = el('div', 'btn-row');
+      connRow.style.marginTop = '12px';
+      if (hasClient) {
+        connRow.appendChild(buildConnectButton(auth && auth.connected ? 'Reconnect' : 'Connect Google (read-only)'));
+      }
+      const syncBtn = el('button', 'm3-btn m3-btn-tonal', state.sync.status === 'syncing' ? 'Syncing…' : 'Sync now');
+      syncBtn.type = 'button';
+      syncBtn.disabled = !valid || state.sync.status === 'syncing';
+      syncBtn.addEventListener('click', function () { runSync(); });
+      connRow.appendChild(syncBtn);
+      if (auth && auth.connected) {
+        const discBtn = el('button', 'm3-btn m3-btn-danger m3-btn-sm', 'Disconnect');
+        discBtn.type = 'button';
+        discBtn.addEventListener('click', function () {
+          if (!window.confirm('Disconnect Google, revoke this token and erase the synced brief from this device?')) return;
+          disconnectGoogle();
+          showSnackbar('Disconnected · local brief erased');
+          render();
+        });
+        connRow.appendChild(discBtn);
+      }
+      connCard.appendChild(connRow);
+
+      const clientLabel = el('p', 'small-note', hasClient ? 'OAuth Web Client ID (public identifier, stored on this device):' : 'Step 1 — paste your Google OAuth Web Client ID:');
+      clientLabel.style.marginTop = '14px';
+      connCard.appendChild(clientLabel);
+      connCard.appendChild(buildClientIdForm());
+
+      const setupFold = document.createElement('details');
+      setupFold.className = 'fold';
+      setupFold.open = !hasClient;
+      setupFold.appendChild(el('summary', '', 'How to create the Client ID (one time, ~5 min)'));
+      setupFold.appendChild(buildSetupSteps());
+      setupFold.appendChild(buildCloudValues());
+      setupFold.style.marginTop = '12px';
+      connCard.appendChild(setupFold);
+      main.appendChild(connCard);
+
+      // 1. Manual snapshot import (fallback)
+      const importCard = document.createElement('details');
+      importCard.className = 'fold';
+      importCard.appendChild(el('summary', '', 'Manual import (fallback)'));
+      importCard.appendChild(el('p', 'small-note', 'Optional: paste a read-only Calendar + Gmail watchlist JSON snapshot. Auto-sync replaces it on the next sync.'));
 
       const ta = document.createElement('textarea');
       ta.className = 'json-textarea';
@@ -2295,8 +3085,6 @@
       ta.autocomplete = 'off';
       ta.setAttribute('autocorrect', 'off');
       ta.setAttribute('autocapitalize', 'off');
-      const existingRaw = safeReadLS(STORAGE_KEYS.snapshot);
-      if (existingRaw) ta.value = existingRaw;
       importCard.appendChild(ta);
 
       const errEl = el('p', 'error-inline', '');
@@ -2307,7 +3095,7 @@
       const btnRow = el('div', 'btn-row');
       btnRow.style.marginTop = '12px';
 
-      const saveBtn = el('button', 'm3-btn m3-btn-filled', 'Save Snapshot Locally');
+      const saveBtn = el('button', 'm3-btn m3-btn-filled m3-btn-sm', 'Save Snapshot');
       saveBtn.type = 'button';
       saveBtn.disabled = !transport.allowStorage;
       saveBtn.addEventListener('click', function () {
@@ -2324,7 +3112,7 @@
       });
       btnRow.appendChild(saveBtn);
 
-      const clipBtn = el('button', 'm3-btn m3-btn-tonal', 'Paste Clipboard');
+      const clipBtn = el('button', 'm3-btn m3-btn-tonal m3-btn-sm', 'Paste Clipboard');
       clipBtn.type = 'button';
       clipBtn.disabled = !transport.allowStorage;
       clipBtn.addEventListener('click', function () {
@@ -2349,35 +3137,16 @@
       });
       btnRow.appendChild(demoBtn);
 
-      const copyBtn = el('button', 'm3-btn m3-btn-outlined m3-btn-sm', 'Copy JSON');
-      copyBtn.type = 'button';
-      copyBtn.disabled = !ta.value.trim();
-      copyBtn.addEventListener('click', function () {
-        if (!ta.value.trim()) return;
-        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-          navigator.clipboard.writeText(ta.value).then(function () {
-            showSnackbar('Copied JSON snapshot');
-          }).catch(function () {
-            ta.select();
-            showSnackbar('Selected text — tap Copy');
-          });
-        } else {
-          ta.select();
-          showSnackbar('Selected text — tap Copy');
-        }
-      });
-      btnRow.appendChild(copyBtn);
-
       const wipeBtn = el('button', 'm3-btn m3-btn-danger m3-btn-sm', 'Wipe Local Data');
       wipeBtn.type = 'button';
       wipeBtn.addEventListener('click', function () {
-        if (!window.confirm('Erase the saved snapshot and local checkmarks from this device?')) return;
+        if (!window.confirm('Erase the saved brief and local checkmarks from this device? (Google stays connected.)')) return;
         safeRemoveLS(STORAGE_KEYS.snapshot);
         safeRemoveLS(STORAGE_KEYS.triaged);
         state.snapshot = null;
         state.triaged = {};
         ta.value = '';
-        showSnackbar('All local brief data wiped');
+        showSnackbar('Local brief data wiped');
         render();
       });
       btnRow.appendChild(wipeBtn);
@@ -2393,9 +3162,9 @@
       kv.style.marginTop = '8px';
       const rows = [
         ['Transport status', transport.label + ' (' + (window.location.protocol || 'unknown') + ')'],
-        ['Network policy (CSP)', "default-src 'none' · 0 external calls"],
-        ['Allowed links in snapshot', snap ? String(snap.guardAudit.allowed) : '0'],
-        ['Blocked links in snapshot', snap ? String(snap.guardAudit.blocked.length) : '0']
+        ['Network policy (CSP)', 'connect-src: googleapis.com only'],
+        ['Allowed links in brief', snap ? String(snap.guardAudit.allowed) : '0'],
+        ['Blocked links in brief', snap ? String(snap.guardAudit.blocked.length) : '0']
       ];
       rows.forEach(function (r) {
         const row = el('div', 'kv-row');
@@ -2405,18 +3174,23 @@
       });
       guardCard.appendChild(kv);
 
-      const rulesHeading = el('p', 'small-note', 'Immutable allowlisted HTTPS destinations (default port 443, no credentials, exact host + path):');
-      rulesHeading.style.marginTop = '12px';
-      guardCard.appendChild(rulesHeading);
-
-      const ul = el('ul', 'rule-list');
-      ALLOWED_HTTPS_RULES.forEach(function (rule) {
-        ul.appendChild(el('li', 'rule-chip', 'https://' + rule.host + rule.pathPrefix + '*'));
+      [
+        ['Clickable links (default port 443, no credentials, exact host + path):', ALLOWED_HTTPS_RULES],
+        ['API calls (fetch, read-only):', API_HTTPS_RULES],
+        ['Sign-in navigation:', AUTH_HTTPS_RULES]
+      ].forEach(function (group) {
+        const heading = el('p', 'small-note', group[0]);
+        heading.style.marginTop = '12px';
+        guardCard.appendChild(heading);
+        const ul = el('ul', 'rule-list');
+        group[1].forEach(function (rule) {
+          ul.appendChild(el('li', 'rule-chip', 'https://' + rule.host + rule.pathPrefix + '*'));
+        });
+        guardCard.appendChild(ul);
       });
-      guardCard.appendChild(ul);
 
       if (snap && snap.guardAudit.blocked.length > 0) {
-        const auditTitle = el('p', 'small-note', 'Blocked links stripped from current snapshot:');
+        const auditTitle = el('p', 'small-note', 'Blocked links stripped from current brief:');
         auditTitle.style.marginTop = '12px';
         guardCard.appendChild(auditTitle);
         const auditStack = el('div', 'stack');
@@ -2428,7 +3202,7 @@
       }
 
       // Interactive URL Allowlist Tester
-      const testLabel = el('p', 'small-note', 'Test any URL against the allowlist guard:');
+      const testLabel = el('p', 'small-note', 'Test any URL against the link allowlist:');
       testLabel.style.marginTop = '14px';
       guardCard.appendChild(testLabel);
 
@@ -2464,13 +3238,13 @@
       const steps = el('ol', 'step-list');
       steps.appendChild(el('li', '', 'Open this GitHub Pages HTTPS URL in Safari on iPhone.'));
       steps.appendChild(el('li', '', 'Tap the Share button at the bottom of Safari.'));
-      steps.appendChild(el('li', '', 'Choose "Add to Home Screen" and tap Add. Each launch runs standalone with your localStorage snapshot.'));
+      steps.appendChild(el('li', '', 'Choose "Add to Home Screen" and tap Add. Open it from the Home Screen and tap Connect once — it syncs on every open after that.'));
       iosCard.appendChild(steps);
       main.appendChild(iosCard);
     }
 
     /* =========================================================================
-       10. CLIPBOARD & QUICK PASTE SHEET
+       10. CLIPBOARD HELPER (manual fallback only)
        ========================================================================= */
     function pasteFromClipboardInto(textarea, errorEl) {
       if (!navigator.clipboard || typeof navigator.clipboard.readText !== 'function') {
@@ -2490,26 +3264,6 @@
         showSnackbar('Clipboard denied — long-press inside box to Paste');
         textarea.focus();
       });
-    }
-
-    const sheet = document.getElementById('paste-sheet');
-    const sheetTextarea = document.getElementById('sheet-textarea');
-    const sheetError = document.getElementById('sheet-error');
-
-    function openPasteSheet() {
-      sheetError.hidden = true;
-      sheetTextarea.value = '';
-      sheet.hidden = false;
-      requestAnimationFrame(function () {
-        sheet.classList.add('open');
-      });
-    }
-
-    function closePasteSheet() {
-      sheet.classList.remove('open');
-      setTimeout(function () {
-        sheet.hidden = true;
-      }, 200);
     }
 
     /* =========================================================================
@@ -2554,12 +3308,23 @@
       const titles = { brief: 'Daily Brief', calendar: 'Calendar (24h)', watchlist: 'Gmail Watchlist', data: 'Data & Guard' };
       document.getElementById('top-title').textContent = titles[state.tab] || 'Daily Brief';
 
+      const auth = loadAuth();
       const sub = document.getElementById('top-subtitle');
-      if (state.snapshot) {
+      if (state.sync.status === 'syncing') {
+        sub.textContent = 'Syncing with Google…';
+      } else if (state.snapshot) {
         sub.textContent = 'Updated ' + formatRelativeAge(state.snapshot.generatedAt) + ' · ' + state.snapshot.window.timeZone;
+      } else if (auth && auth.connected) {
+        sub.textContent = 'Connected · waiting for first sync';
       } else {
-        sub.textContent = 'Local-only · Zero baked-in data';
+        sub.textContent = 'Not connected · zero baked-in data';
       }
+
+      const syncBtn = document.getElementById('sync-btn');
+      syncBtn.textContent = '';
+      syncBtn.appendChild(makeIcon('refresh'));
+      syncBtn.classList.toggle('spinning', state.sync.status === 'syncing');
+      syncBtn.setAttribute('aria-busy', state.sync.status === 'syncing' ? 'true' : 'false');
 
       const shield = document.getElementById('shield-pill');
       shield.setAttribute('data-status', transport.status);
@@ -2569,32 +3334,53 @@
       document.getElementById('shield-label').textContent = transport.label;
     }
 
+    function buildBanner(kind, iconName, title, text, actionLabel, onAction) {
+      const b = el('div', 'banner banner-' + kind);
+      if (iconName) b.appendChild(makeIcon(iconName));
+      const body = el('div', 'banner-body');
+      body.appendChild(el('p', 'banner-title', title));
+      if (text) body.appendChild(el('p', 'banner-text', text));
+      if (actionLabel && onAction) {
+        const btn = el('button', 'm3-btn m3-btn-tonal m3-btn-sm', actionLabel);
+        btn.type = 'button';
+        btn.style.marginTop = '8px';
+        btn.addEventListener('click', onAction);
+        body.appendChild(btn);
+      }
+      b.appendChild(body);
+      return b;
+    }
+
     function render() {
       renderHeader();
       renderBottomNav();
-
-      const fab = document.getElementById('paste-fab');
-      fab.classList.toggle('hidden', state.tab === 'data' || !transport.allowStorage);
 
       const main = document.getElementById('main-content');
       main.textContent = '';
 
       if (transport.status === 'blocked') {
-        const b = el('div', 'banner banner-error');
-        b.appendChild(makeIcon('shield'));
-        const body = el('div', 'banner-body');
-        body.appendChild(el('p', 'banner-title', 'HTTPS Required'));
-        body.appendChild(el('p', 'banner-text', transport.detail));
-        b.appendChild(body);
-        main.appendChild(b);
+        main.appendChild(buildBanner('error', 'shield', 'HTTPS Required', transport.detail));
       } else if (!state.storageAvailable) {
-        const b = el('div', 'banner banner-warn');
-        b.appendChild(makeIcon('data'));
-        const body = el('div', 'banner-body');
-        body.appendChild(el('p', 'banner-title', 'localStorage unavailable'));
-        body.appendChild(el('p', 'banner-text', 'Safari Private Browsing or storage restrictions prevented saving locally.'));
-        b.appendChild(body);
-        main.appendChild(b);
+        main.appendChild(buildBanner('warn', 'data', 'localStorage unavailable', 'Safari Private Browsing or storage restrictions prevented saving locally.'));
+      }
+
+      const auth = loadAuth();
+      const onDataTab = state.tab === 'data';
+      if (!onDataTab && state.snapshot && auth && auth.connected && state.sync.status !== 'syncing' &&
+          (auth.needsInteraction || !tokenValid(auth))) {
+        main.appendChild(buildBanner('warn', 'refresh',
+          auth.needsInteraction ? 'Google sign-in needed' : 'Google session refresh needed',
+          'Showing the last synced brief. One tap refreshes read-only access.',
+          'Reconnect', function () { startGoogleAuth(false); }));
+      } else if (!onDataTab && state.snapshot && (state.sync.status === 'error' || state.sync.status === 'partial') && state.sync.message) {
+        main.appendChild(buildBanner('warn', 'refresh',
+          state.sync.status === 'partial' ? 'Partly synced' : 'Sync failed',
+          state.sync.message,
+          tokenValid(auth) ? 'Retry' : '', function () { runSync(); }));
+      } else if (!onDataTab && state.snapshot && state.snapshot.source !== 'google-api' && !(auth && auth.connected)) {
+        main.appendChild(buildBanner('info', 'spark', 'Showing demo / manual data',
+          'Connect Google on the Data tab for automatic read-only sync.',
+          'Set up auto-sync', function () { setTab('data'); }));
       }
 
       if (isIosSafariNotStandalone() && !state.prefs.hideInstallHint) {
@@ -2622,13 +3408,24 @@
       else renderDataTab(main, state.snapshot);
     }
 
+    /* Re-render without clobbering a text field the user is typing in. */
+    function softRender() {
+      const main = document.getElementById('main-content');
+      const ae = document.activeElement;
+      if (main && ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA') && main.contains(ae)) {
+        renderHeader();
+        renderBottomNav();
+        return;
+      }
+      render();
+    }
+
     /* =========================================================================
        12. BOOTSTRAP
        ========================================================================= */
     function init() {
-      // Icons on static chrome
-      document.getElementById('fab-icon').appendChild(makeIcon('paste'));
-      document.getElementById('sheet-close').appendChild(makeIcon('close'));
+      // Consume any OAuth redirect first so the token never lingers in the URL.
+      const oauthResult = handleOAuthRedirect();
 
       // Restore preferences
       const savedPrefs = safeReadLS(STORAGE_KEYS.prefs);
@@ -2652,7 +3449,7 @@
         } catch (_) { /* ignore */ }
       }
 
-      // Restore snapshot only when transport guard permits
+      // Restore last synced brief only when transport guard permits
       if (transport.allowStorage) {
         const savedSnap = safeReadLS(STORAGE_KEYS.snapshot);
         if (savedSnap) {
@@ -2667,28 +3464,14 @@
       // Event bindings
       document.getElementById('theme-btn').addEventListener('click', cycleTheme);
       document.getElementById('shield-pill').addEventListener('click', function () { setTab('data'); });
-      document.getElementById('paste-fab').addEventListener('click', openPasteSheet);
-      document.getElementById('sheet-close').addEventListener('click', closePasteSheet);
-      sheet.addEventListener('click', function (e) {
-        if (e.target === sheet) closePasteSheet();
-      });
-      document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape' && !sheet.hidden) closePasteSheet();
-      });
-      document.getElementById('sheet-clipboard').addEventListener('click', function () {
-        pasteFromClipboardInto(sheetTextarea, sheetError);
-      });
-      document.getElementById('sheet-save').addEventListener('click', function () {
-        sheetError.hidden = true;
-        try {
-          const saved = parseAndStoreSnapshot(sheetTextarea.value);
-          closePasteSheet();
-          const blockedN = saved.guardAudit.blocked.length;
-          showSnackbar(blockedN ? ('Saved locally (' + blockedN + ' unsafe link blocked)') : 'Snapshot saved locally');
-          render();
-        } catch (err) {
-          sheetError.textContent = err.message;
-          sheetError.hidden = false;
+      document.getElementById('sync-btn').addEventListener('click', function () {
+        if (tokenValid(loadAuth())) {
+          runSync().then(function (ok) { if (ok) showSnackbar('Brief synced'); });
+        } else if (isValidClientId(getClientId())) {
+          startGoogleAuth(false);
+        } else {
+          showSnackbar('Finish the one-time Google setup first');
+          setTab('data');
         }
       });
 
@@ -2696,7 +3479,22 @@
         document.getElementById('top-bar').classList.toggle('scrolled', window.scrollY > 4);
       }, { passive: true });
 
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible') autoRefresh('resume');
+      });
+      window.addEventListener('pageshow', function (e) {
+        if (e.persisted) autoRefresh('resume');
+      });
+      window.addEventListener('online', function () { autoRefresh('resume'); });
+      setInterval(function () {
+        if (document.visibilityState === 'visible') autoRefresh('interval');
+      }, SYNC_INTERVAL_MS);
+
       render();
+
+      if (oauthResult.kind !== 'none' && oauthResult.message) showSnackbar(oauthResult.message);
+      if (oauthResult.kind === 'success') runSync();
+      else if (oauthResult.kind === 'none') autoRefresh('launch');
     }
 
     init();

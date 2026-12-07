@@ -1,0 +1,19 @@
+{
+  "name": "Daily Brief",
+  "short_name": "Brief",
+  "description": "Read-only daily Calendar + Gmail watchlist brief that syncs on-device.",
+  "id": "/brief-ios/",
+  "start_url": "/brief-ios/",
+  "scope": "/brief-ios/",
+  "display": "standalone",
+  "background_color": "#F8FAFD",
+  "theme_color": "#0B57D0",
+  "icons": [
+    {
+      "src": "icon-180.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

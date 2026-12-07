@@ -2,14 +2,35 @@
 
 A zero-dependency, Material 3 standalone `index.html` daily brief built for **iPhone Safari "Add to Home Screen"**.
 
+It **syncs automatically**: after a one-time Google sign-in, the phone itself pulls the next 24h of Google Calendar and a scoped Gmail watchlist (primary inbox, last 36h: security, finance, recruiting, docs, career; promotions/newsletters dropped) using **read-only** scopes. It refreshes on every open and every 5 minutes while visible. Nothing personal ever touches this repo or any server other than Google.
+
+## How auto-sync works
+
+- OAuth 2.0 implicit flow built by hand (no Google libraries): `response_type=token`, scopes `calendar.readonly` + `gmail.readonly`, random `state` checked on return (10-minute TTL); the token is stripped from the URL immediately.
+- Browser tokens last ~1 hour. When one expires, the app does a silent `prompt=none` refresh the next time you open it. If Google needs you to confirm, a **Reconnect** banner appears (one tap).
+- **Disconnect** (Data tab) revokes the token and erases the local brief.
+
+## One-time Google Cloud setup (~5 min, free)
+
+1. [console.cloud.google.com](https://console.cloud.google.com) → create a project.
+2. APIs & Services → enable **Gmail API** and **Google Calendar API**.
+3. Google Auth Platform → **Branding** (External). **Audience**: add yourself as a test user, or **Publish app** to avoid weekly re-consent. You'll see an "unverified app" screen for your own app; that's expected.
+4. **Data Access** → add `.../auth/gmail.readonly` and `.../auth/calendar.readonly`.
+5. **Clients** → Create client → **Web application**:
+   - Authorized JavaScript origin: `https://<user>.github.io`
+   - Authorized redirect URI: `https://<user>.github.io/brief-ios/`
+6. Copy the Client ID. Paste it into the app's **Data** tab, or set `BAKED_CLIENT_ID` in `index.html` (it is a public identifier, not a secret).
+
 ## Security & Privacy Model
 
-- **Zero personal data baked into HTML**: The deployed page contains no accounts, emails, calendar entries, or identifiers. Every snapshot lives strictly on-device in `localStorage`.
-- **Zero external dependencies / zero network calls**: Enforced by an inline Content Security Policy (`default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none';`). No external fonts, scripts, stylesheets, beacons, or API requests.
+- **Zero personal data baked into HTML**: The deployed page contains no accounts, emails, calendar entries, or tokens. The brief, the token and the Client ID live only in the device's `localStorage`.
+- **Zero external dependencies**: no external fonts, scripts or stylesheets. An inline CSP pins network access: `default-src 'none'; connect-src https://www.googleapis.com https://oauth2.googleapis.com; img-src 'self' data:; ...`.
+- **Read-only**: only `calendar.readonly` and `gmail.readonly` are requested; the app has no code path that sends, modifies or deletes.
 - **Strict `https:` allowlist guard (fail-closed)**:
-  - **Runtime transport guard**: Refuses to import or persist snapshots when served over non-`https:` remote origins (allows `localhost`/`127.0.0.1` strictly for local development preview).
-  - **Outbound URL allowlist**: Every link inside a pasted snapshot is validated at both import time and render time (`protocol === 'https:'`, no embedded credentials, default port `443` only, exact hostname + path prefix match). Disallowed or malformed links are never rendered as clickable `<a>` tags and are logged in the **Data & Guard** inspector.
-  - **Allowlisted destinations**:
+  - **Runtime transport guard**: Refuses to sign in, sync or persist data when served over non-`https:` remote origins (allows `localhost`/`127.0.0.1` strictly for local development preview).
+  - **API allowlist**: every `fetch` is checked against `https://www.googleapis.com/calendar/v3/*`, `https://www.googleapis.com/gmail/v1/users/me/*` and `https://oauth2.googleapis.com/revoke`. Sign-in may only navigate to `https://accounts.google.com/o/oauth2/v2/auth`.
+  - **Link allowlist**: Every link in the brief is validated at both sync/import time and render time (`protocol === 'https:'`, no embedded credentials, default port `443` only, exact hostname + path prefix match). Disallowed or malformed links are never rendered as clickable `<a>` tags and are logged in the **Data & Guard** inspector.
+  - **Allowlisted link destinations**:
     - `https://mail.google.com/*`
     - `https://calendar.google.com/*`
     - `https://www.google.com/calendar/*`
@@ -24,9 +45,11 @@ A zero-dependency, Material 3 standalone `index.html` daily brief built for **iP
 
 1. Open the GitHub Pages `https://` URL in Safari on iPhone.
 2. Tap **Share** -> **Add to Home Screen** -> **Add**.
-3. Open **Brief** from your Home Screen, tap **Paste JSON**, and paste a fresh read-only snapshot.
+3. Open **Brief** from your Home Screen, paste your Client ID once (Data tab), and tap **Connect Google (read-only)**. That's it — it syncs on every open after that.
 
 ## Snapshot JSON Schema (`schemaVersion: 1`)
+
+Auto-sync writes this shape to `localStorage`. You can also paste one manually under **Data → Manual import (fallback)**.
 
 ```json
 {
