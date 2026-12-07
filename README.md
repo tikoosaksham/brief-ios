@@ -21,6 +21,17 @@ It **syncs automatically**: after a one-time Google sign-in, the phone itself pu
    - Authorized redirect URI: `https://<user>.github.io/brief-ios/`
 6. Copy the Client ID. Paste it into the app's **Data** tab, or set `BAKED_CLIENT_ID` in `index.html` (it is a public identifier, not a secret).
 
+## Ask (private assistant)
+
+The **Ask** tab answers questions by text or voice (tap the mic, or use the keyboard's dictation mic). It runs live, read-only Gmail/Calendar lookups.
+
+- Example questions: "what's next", "am I free at 3pm tomorrow", "when is my interview", "emails from Stripe this week", "search mail for offer letter", "any security alerts", "unread mail", "what needs action", "catch me up".
+- **Private by design:** questions are parsed on the device with simple patterns. There is no AI service and no third-party server. The only network calls are read-only requests to the Google Calendar and Gmail APIs. Conversations stay in memory and are never saved.
+- **Read answers aloud:** turn this on with the chip in the Ask tab. Answers to voice questions are always spoken.
+- **Deep link:** `https://<user>.github.io/brief-ios/?ask=<question>` opens the app and answers right away.
+  - iOS Shortcut ("Hey Siri, ask Brief"): **Dictate Text** → **URL Encode** → **Open URLs** `https://<user>.github.io/brief-ios/?ask=[Encoded Text]`.
+  - Shortcuts open the link in Safari, not the Home Screen app, and the two have separate storage. You need to tap Connect once in Safari too.
+
 ## Security & Privacy Model
 
 - **Zero personal data baked into HTML**: The deployed page contains no accounts, emails, calendar entries, or tokens. The brief, the token and the Client ID live only in the device's `localStorage`.

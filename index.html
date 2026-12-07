@@ -1212,6 +1212,23 @@
       gap: 8px;
       margin-top: 12px;
     }
+    .ask-form { display: flex; gap: 8px; align-items: center; }
+    .ask-form .text-input { flex: 1; min-width: 0; margin: 0; }
+    .icon-btn.active { background: var(--md-error-container); color: var(--md-on-error-container); }
+    .icon-btn-filled, .icon-btn-filled:hover { background: var(--md-primary); color: var(--md-on-primary); }
+    .icon-btn:disabled { opacity: 0.5; }
+    .ask-log { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
+    .ask-q {
+      align-self: flex-end;
+      max-width: 85%;
+      background: var(--md-primary-container);
+      color: var(--md-on-primary-container);
+      padding: 10px 14px;
+      border-radius: 18px 18px 4px 18px;
+      font-weight: 500;
+      overflow-wrap: anywhere;
+    }
+    .ask-answer-text { margin: 0; font-size: 1rem; line-height: 1.5; overflow-wrap: anywhere; }
   </style>
 </head>
 <body>
@@ -1373,7 +1390,8 @@
       tab: 'brief',
       snapshot: null,
       triaged: {},
-      prefs: { theme: 'system', hideInstallHint: false },
+      prefs: { theme: 'system', hideInstallHint: false, speak: false },
+      ask: { log: [], busy: false, listening: false, draft: '' },
       filter: 'all',
       categoryFilter: 'all',
       search: '',
@@ -2203,6 +2221,720 @@
       }
     }
 
+
+    /* =========================================================================
+       3d. PRIVATE ASSISTANT (on-device intent parsing + live read-only lookups)
+       Questions are understood on this phone. The only network calls are the
+       same allowlisted, read-only Google API requests used by sync.
+       ========================================================================= */
+    const ASK_SUGGESTIONS = Object.freeze(["What's next?", "Today's schedule", 'Tomorrow', 'Am I free at 3pm tomorrow?', 'Any security alerts?', 'Unread mail', 'What needs action?', 'Catch me up']);
+    const MAIL_WORDS_RE = /\b(e-?mails?|mails?|inbox|messages?|gmail|wrote|sent me|heard)\b/;
+    const CAL_WORDS_RE = /\b(schedule|calendar|meetings?|events?|agenda|plans?|appointments?|class(es)?|calls?)\b/;
+    const ASK_STOPWORDS = new Set("a an the my me i i'm im is are am do does did have has had any anything something what whats what's when where who how there on in at for of to from with about and or please show tell list find get give check see look up today tomorrow tonight yesterday week weekend next this last past coming upcoming recent recently lately schedule calendar meeting meetings event events agenda plans plan appointment appointments class classes call calls day days morning afternoon evening email emails mail mails inbox message messages gmail search can you could would should will be got new all".split(' '));
+    const WEEKDAY_NAMES = Object.freeze(['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']);
+    const MONTH_RE = /\b(?:(\d{1,2})(?:st|nd|rd|th)?\s+(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)\b\.?|(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b)/;
+
+    function startOfDay(d) {
+      const x = new Date(d.getTime());
+      x.setHours(0, 0, 0, 0);
+      return x;
+    }
+
+    function addDays(d, n) {
+      const x = new Date(d.getTime());
+      x.setDate(x.getDate() + n);
+      return x;
+    }
+
+    function parseClock(q) {
+      if (/\bnoon\b/.test(q)) return { h: 12, m: 0 };
+      if (/\bmidnight\b/.test(q)) return { h: 0, m: 0 };
+      let m = q.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.?|p\.m\.?)(?![a-z])/);
+      if (m) {
+        let h = Number(m[1]);
+        const min = Number(m[2] || 0);
+        if (h < 1 || h > 12 || min > 59) return null;
+        h = h % 12 + (m[3][0] === 'p' ? 12 : 0);
+        return { h: h, m: min };
+      }
+      m = q.match(/\b(?:at|around|by)\s+(\d{1,2})(?::(\d{2}))?(?![\d:])/);
+      if (m) {
+        let h = Number(m[1]);
+        const min = Number(m[2] || 0);
+        if (h > 23 || min > 59) return null;
+        if (h >= 1 && h <= 7) h += 12;
+        return { h: h, m: min };
+      }
+      return null;
+    }
+
+    function parseTimeRange(q, now, mode) {
+      const today = startOfDay(now);
+      const DAY = 864e5;
+      let m;
+      if (mode === 'past') {
+        if (/\byesterday\b/.test(q)) return { start: addDays(today, -1), end: today, label: 'yesterday' };
+        if (/\btoday\b|\bthis morning\b/.test(q)) return { start: today, end: now, label: 'today' };
+        if ((m = q.match(/\b(?:last|past)\s+(\d{1,3})\s+days?\b/))) {
+          const n = Math.min(365, Math.max(1, Number(m[1])));
+          return { start: new Date(now.getTime() - n * DAY), end: now, label: 'in the last ' + n + ' day' + (n === 1 ? '' : 's') };
+        }
+        if (/\blast week\b/.test(q)) return { start: new Date(now.getTime() - 14 * DAY), end: new Date(now.getTime() - 7 * DAY), label: 'last week' };
+        if (/\b(this|past) week\b/.test(q)) return { start: new Date(now.getTime() - 7 * DAY), end: now, label: 'this past week' };
+        if (/\b(this|past|last) month\b/.test(q)) return { start: new Date(now.getTime() - 30 * DAY), end: now, label: 'in the last month' };
+        if (/\b(recent|recently|lately)\b/.test(q)) return { start: new Date(now.getTime() - 3 * DAY), end: now, label: 'recently' };
+        return null;
+      }
+      if (/\btonight\b|\bthis evening\b/.test(q)) {
+        const s = new Date(today.getTime());
+        s.setHours(17);
+        return { start: now > s ? now : s, end: addDays(today, 1), label: 'tonight' };
+      }
+      if (/\bday after tomorrow\b/.test(q)) return { start: addDays(today, 2), end: addDays(today, 3), label: 'the day after tomorrow' };
+      if (/\btoday\b|\bthis (morning|afternoon)\b/.test(q)) return { start: today, end: addDays(today, 1), label: 'today' };
+      if (/\btomorrow\b/.test(q)) return { start: addDays(today, 1), end: addDays(today, 2), label: 'tomorrow' };
+      if (/\bweekend\b/.test(q)) {
+        const dow = today.getDay();
+        if (dow === 6 || dow === 0) return { start: now, end: addDays(today, dow === 6 ? 2 : 1), label: 'this weekend' };
+        const sat = addDays(today, 6 - dow);
+        return { start: sat, end: addDays(sat, 2), label: 'this weekend' };
+      }
+      if ((m = q.match(/\bnext\s+(\d{1,2})\s+days?\b/))) {
+        const n = Math.min(60, Math.max(1, Number(m[1])));
+        return { start: now, end: new Date(now.getTime() + n * DAY), label: 'in the next ' + n + ' day' + (n === 1 ? '' : 's') };
+      }
+      const nextMon = addDays(today, ((8 - today.getDay()) % 7) || 7);
+      if (/\bnext week\b/.test(q)) return { start: nextMon, end: addDays(nextMon, 7), label: 'next week' };
+      if (/\bthis week\b|\brest of (the )?week\b/.test(q)) return { start: now, end: nextMon, label: 'this week' };
+      if ((m = q.match(/\b(next\s+)?(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/))) {
+        const idx = WEEKDAY_NAMES.indexOf(m[2]);
+        let diff = (idx - today.getDay() + 7) % 7;
+        if (diff === 0 && m[1]) diff = 7;
+        const s = addDays(today, diff);
+        return { start: s, end: addDays(s, 1), label: 'on ' + m[2][0].toUpperCase() + m[2].slice(1) };
+      }
+      if ((m = q.match(MONTH_RE))) {
+        const monthName = m[2] || m[3];
+        const day = Number(m[1] || m[4]);
+        const mi = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'].indexOf(monthName.slice(0, 3));
+        let d = new Date(today.getFullYear(), mi, day);
+        if (d.getMonth() !== mi || d.getDate() !== day) return null;
+        if (d < today) d = new Date(today.getFullYear() + 1, mi, day);
+        return { start: d, end: addDays(d, 1), label: 'on ' + formatDayLabel(d.toISOString()) };
+      }
+      return null;
+    }
+
+    function detectCategory(q) {
+      if (/\b(security|sign-?ins?|log-?ins?|passwords?|suspicious|2fa|two-factor|verification|alerts?)\b/.test(q)) return 'Security';
+      if (/\b(finance|financial|bank|banking|money|payments?|transactions?|spent|spending|debit|debited|credit|credited|upi|bills?|invoices?|receipts?|refunds?)\b/.test(q)) return 'Finance';
+      if (/\b(recruiting|recruiters?|recruitment|interviews?|applications?|applied|offers?|assessments?|online tests?|hiring)\b/.test(q)) return 'Recruiting';
+      if (/\b(docs?|documents?|shared with me|comments?|drive|sheets?|slides)\b/.test(q)) return 'Docs';
+      if (/\b(career|placements?|alumni|referrals?|jobs?|openings?|opportunity|opportunities|internships?)\b/.test(q)) return 'Career';
+      return '';
+    }
+
+    function askKeywords(q) {
+      return q.replace(/\b\d{1,2}(:\d{2})?\s*(am|pm)\b/g, ' ')
+        .replace(/[^a-z0-9@._' -]/g, ' ')
+        .split(/\s+/)
+        .filter(function (w) { return w && w.length > 1 && !ASK_STOPWORDS.has(w) && !/^\d+$/.test(w) && WEEKDAY_NAMES.indexOf(w) === -1; })
+        .join(' ')
+        .slice(0, 60)
+        .trim();
+    }
+
+    function cleanEntity(s) {
+      return String(s || '')
+        .replace(/["(){}:<>\\[\]]/g, ' ')
+        .replace(/\b(e-?mails?|mails?|messages?|recently|lately|please)\b/g, ' ')
+        .replace(/^\s*(the|my|a|an)\s+/, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 60);
+    }
+
+    function parseQuery(raw, now) {
+      const q = String(raw || '').toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/\s+/g, ' ').trim().slice(0, 300);
+      const out = { q: q, intent: 'fallback' };
+      if (!q || /^(help|\?|commands|what can you do|what can i ask|how does this work)\b/.test(q)) {
+        out.intent = 'help';
+        return out;
+      }
+      const mailish = MAIL_WORDS_RE.test(q);
+      const calRange = parseTimeRange(q, now, 'future');
+      const mailRange = parseTimeRange(q, now, 'past');
+      let m;
+
+      if (/\b(brief|summary|summari[sz]e|overview|catch me up|what did i miss|my day look|how('s| does| is) my day|anything (important|urgent)|morning report)\b/.test(q)) {
+        out.intent = 'summary';
+        return out;
+      }
+      if (!mailish && /\b(am i|are we|i'?m|will i be)\s+(free|busy|available)\b|\b(free|busy|available)\s+(at|on|around|tomorrow|today|tonight|this)\b/.test(q)) {
+        out.intent = 'free';
+        out.clock = parseClock(q);
+        out.range = calRange;
+        return out;
+      }
+      if ((m = q.match(/\bfrom\s+([^?!]+?)\s*(?:\b(?:today|yesterday|this week|last week|past week|this month|last month|past month|recently|lately|in the (?:last|past) \d+ days?|(?:last|past) \d+ days?)\b.*)?[?!.]*$/)) &&
+          (mailish || /^(anything|any|something|did|have|has|news|updates?|replies|reply|from)\b/.test(q))) {
+        out.who = cleanEntity(m[1]);
+        if (out.who) {
+          out.intent = 'mailFrom';
+          out.range = mailRange;
+          return out;
+        }
+      }
+      if ((m = q.match(/\bdid\s+([a-z0-9@._ -]+?)\s+(?:e-?mail|mail|write|reply|respond|send|message)\b/))) {
+        out.who = cleanEntity(m[1]);
+        if (out.who) {
+          out.intent = 'mailFrom';
+          out.range = mailRange;
+          return out;
+        }
+      }
+      if ((m = q.match(/\bsearch\s+(?:my\s+)?(?:e-?mails?|mail|gmail|inbox)\s+(?:for\s+)?([^?!]+)/)) ||
+          (mailish && (m = q.match(/\b(?:about|regarding|mentioning|containing|with the subject|subject)\s+([^?!]+?)[?!.]*$/)))) {
+        out.topic = askKeywords(m[1]) || cleanEntity(m[1]);
+        if (out.topic) {
+          out.intent = 'mailAbout';
+          out.range = mailRange;
+          return out;
+        }
+      }
+      if (!mailish && (m = q.match(/\bwhen(?:'s| is| are| was| were| do i have| am i| will i| does)\s+(?:my |the |a |an |our )?([^?!]+?)[?!.]*$/))) {
+        out.topic = askKeywords(m[1]) || cleanEntity(m[1]);
+        out.pastWhen = /\bwhen (was|were)\b/.test(q);
+        if (out.topic) {
+          out.intent = 'when';
+          return out;
+        }
+      }
+      if (/\bunread\b|\bnew (e-?mails?|mail|messages)\b|\b(check|what'?s in) my inbox\b/.test(q)) {
+        out.intent = 'unread';
+        return out;
+      }
+      if (/\b(action|to-?do|todo|pending|follow ?up|need(s)? (my )?(attention|action|reply|response)|what should i (do|focus)|priority|priorities|urgent|important)\b/.test(q)) {
+        out.intent = 'action';
+        return out;
+      }
+      const cat = detectCategory(q);
+      if (cat) {
+        if (calRange && !mailish && (cat === 'Recruiting' || cat === 'Career')) {
+          out.intent = 'calendar';
+          out.range = calRange;
+          out.topic = askKeywords(q);
+          return out;
+        }
+        out.intent = 'category';
+        out.category = cat;
+        out.range = mailRange;
+        return out;
+      }
+      if (!calRange && /\b(what'?s|whats) next\b|\bnext (meeting|event|call|class|appointment|thing|up|on my calendar)\b|\bup next\b|\bcoming up\b|^next\??$/.test(q)) {
+        out.intent = 'next';
+        return out;
+      }
+      if (calRange || CAL_WORDS_RE.test(q)) {
+        out.intent = 'calendar';
+        out.range = calRange;
+        out.topic = askKeywords(q);
+        return out;
+      }
+      if (mailish) {
+        out.topic = askKeywords(q);
+        out.range = mailRange;
+        out.intent = out.topic ? 'mailAbout' : 'category';
+        out.category = '';
+        return out;
+      }
+      out.topic = askKeywords(q);
+      return out;
+    }
+
+    /* ---- live lookups (read-only, allowlisted) ---- */
+    let calListCache = null;
+
+    async function getCalendarsCached(token) {
+      if (calListCache && Date.now() - calListCache.at < 10 * 60 * 1000) return calListCache.cals;
+      const list = await apiGet('/calendar/v3/users/me/calendarList', { minAccessRole: 'reader', maxResults: 100 }, token);
+      const cals = (Array.isArray(list.items) ? list.items : []).filter(function (c) {
+        return c && typeof c.id === 'string' && !c.hidden && (c.primary || c.selected === true);
+      }).slice(0, 25);
+      calListCache = { at: Date.now(), cals: cals };
+      return cals;
+    }
+
+    function linkObj(raw) {
+      if (!raw) return null;
+      const c = validateAllowedHttpsUrl(raw);
+      return c.ok ? { href: c.href, host: c.host, label: c.label } : { blocked: true, reason: c.reason };
+    }
+
+    function overlaps(ev, start, end) {
+      const s = Date.parse(ev.start) || 0;
+      const e = Date.parse(ev.end) || (s + (ev.allDay ? 864e5 : 1));
+      return s < end.getTime() && e > start.getTime();
+    }
+
+    async function findEvents(token, start, end, topic, perCal) {
+      const cals = await getCalendarsCached(token);
+      const res = await mapLimit(cals, 4, function (c) {
+        return apiGet('/calendar/v3/calendars/' + encodeURIComponent(c.id) + '/events', {
+          timeMin: start.toISOString(), timeMax: end.toISOString(), singleEvents: 'true', orderBy: 'startTime',
+          maxResults: perCal || 25, q: topic || ''
+        }, token);
+      });
+      const events = [];
+      let failed = 0;
+      res.forEach(function (r, i) {
+        const c = cals[i];
+        if (!r.ok) {
+          failed++;
+          return;
+        }
+        (Array.isArray(r.value.items) ? r.value.items : []).forEach(function (ev) {
+          if (!ev || ev.status === 'cancelled' || isDeclined(ev) || ev.eventType === 'workingLocation') return;
+          const mapped = {
+            id: String(ev.id || '') + '@' + i,
+            title: String(ev.summary || '(No title)'),
+            start: eventTime(ev.start),
+            end: eventTime(ev.end),
+            allDay: Boolean(ev.start && ev.start.date && !ev.start.dateTime),
+            location: String(ev.location || ''),
+            calendar: c.primary ? 'Primary' : String(c.summaryOverride || c.summary || 'Calendar'),
+            rsvp: rsvpLabel(ev),
+            url: linkObj(ev.htmlLink),
+            meetUrl: linkObj(ev.hangoutLink)
+          };
+          if (overlaps(mapped, start, end)) events.push(mapped);
+        });
+      });
+      if (cals.length && failed === cals.length) throw res[0].error;
+      events.sort(function (a, b) { return (Date.parse(a.start) || 0) - (Date.parse(b.start) || 0); });
+      return events;
+    }
+
+    function snapshotEvents(start, end, topic) {
+      if (!state.snapshot) return [];
+      const t = String(topic || '').toLowerCase();
+      return state.snapshot.calendar.events.filter(function (ev) {
+        return overlaps(ev, start, end) && (!t || (ev.title + ' ' + ev.location).toLowerCase().indexOf(t) !== -1);
+      });
+    }
+
+    function gmailDateTerms(range) {
+      if (!range) return '';
+      return ' after:' + Math.floor(range.start.getTime() / 1000) + ' before:' + Math.ceil(range.end.getTime() / 1000 + 1);
+    }
+
+    async function gmailSearch(token, query, max) {
+      const list = await apiGet('/gmail/v1/users/me/messages', { q: query, maxResults: Math.min(max || 8, 20) }, token);
+      const refs = (Array.isArray(list.messages) ? list.messages : []).filter(function (m) {
+        return m && /^[0-9a-f]+$/i.test(String(m.id || ''));
+      });
+      const metas = await mapLimit(refs, 6, function (m) {
+        return apiGet('/gmail/v1/users/me/messages/' + encodeURIComponent(m.id), {
+          format: 'metadata', metadataHeaders: ['From', 'Subject', 'Date']
+        }, token);
+      });
+      const auth = loadAuth();
+      const email = (auth && auth.email) || '';
+      const seen = {};
+      const items = [];
+      metas.forEach(function (r) {
+        if (!r.ok || !r.value) return;
+        const m = r.value;
+        const tid = String(m.threadId || m.id);
+        if (seen[tid]) return;
+        seen[tid] = true;
+        const headers = {};
+        ((m.payload && Array.isArray(m.payload.headers)) ? m.payload.headers : []).forEach(function (h) {
+          if (h && typeof h.name === 'string') headers[h.name.toLowerCase()] = String(h.value || '');
+        });
+        const subject = headers.subject || '(No subject)';
+        const sensitive = /(security|verif|code|otp|sign-?in|password)/i.test(subject);
+        items.push({
+          id: tid,
+          from: headers.from || 'Unknown sender',
+          subject: redactCodes(subject, sensitive),
+          summary: redactCodes(decodeEntities(m.snippet || ''), sensitive),
+          receivedAt: new Date(Number(m.internalDate) || Date.parse(headers.date) || Date.now()).toISOString(),
+          unread: Array.isArray(m.labelIds) && m.labelIds.indexOf('UNREAD') !== -1,
+          url: linkObj('https://mail.google.com/mail/?authuser=' + encodeURIComponent(email) + '#all/' + encodeURIComponent(tid))
+        });
+      });
+      items.sort(function (a, b) { return Date.parse(b.receivedAt) - Date.parse(a.receivedAt); });
+      return { items: items, estimate: Math.max(Number(list.resultSizeEstimate) || 0, items.length) };
+    }
+
+    /* ---- phrasing ---- */
+    function senderName(from) {
+      const s = String(from || '');
+      const m = s.match(/^\s*"?([^"<]+?)"?\s*</);
+      return (m ? m[1] : s.replace(/<[^>]*>/g, '')).trim() || s;
+    }
+
+    function dayWord(d) {
+      const diff = Math.round((startOfDay(d) - startOfDay(new Date())) / 864e5);
+      if (diff === 0) return 'today';
+      if (diff === 1) return 'tomorrow';
+      if (diff === -1) return 'yesterday';
+      if (diff > 1 && diff < 7) return WEEKDAY_NAMES[d.getDay()][0].toUpperCase() + WEEKDAY_NAMES[d.getDay()].slice(1);
+      return formatDayLabel(d.toISOString());
+    }
+
+    function whenPhrase(iso, allDay) {
+      const d = safeDate(iso);
+      if (!d) return '';
+      return allDay ? dayWord(d) + ' (all day)' : dayWord(d) + ' at ' + formatTime(iso);
+    }
+
+    function inPhrase(iso) {
+      const d = safeDate(iso);
+      if (!d) return '';
+      const mins = Math.round((d.getTime() - Date.now()) / 60000);
+      if (mins <= 0) return 'now';
+      if (mins < 60) return 'in ' + mins + ' minute' + (mins === 1 ? '' : 's');
+      const h = Math.round(mins / 60);
+      if (h < 24) return 'in about ' + h + ' hour' + (h === 1 ? '' : 's');
+      return '';
+    }
+
+    function joinList(arr) {
+      if (arr.length <= 1) return arr.join('');
+      return arr.slice(0, -1).join(', ') + ' and ' + arr[arr.length - 1];
+    }
+
+    function eventsSentence(events, label) {
+      if (!events.length) return 'Nothing on your calendar ' + label + '.';
+      const shown = events.slice(0, 5).map(function (ev) {
+        return ev.allDay ? ev.title + ' (all day)' : ev.title + ' at ' + formatTime(ev.start);
+      });
+      const more = events.length > 5 ? ', plus ' + (events.length - 5) + ' more' : '';
+      return 'You have ' + events.length + ' event' + (events.length === 1 ? '' : 's') + ' ' + label + ': ' + joinList(shown) + more + '.';
+    }
+
+    function mailSentence(items, estimate, what, label) {
+      if (!items.length) return 'No ' + what + ' ' + label + '.';
+      const latest = items[0];
+      const count = estimate > items.length ? 'About ' + estimate : String(items.length);
+      return count + ' ' + what + ' ' + label + '. Latest: \u201c' + latest.subject + '\u201d from ' + senderName(latest.from) + ', ' + whenPhrase(latest.receivedAt) + '.';
+    }
+
+    function activeWatch() {
+      if (!state.snapshot) return [];
+      return state.snapshot.gmail.watchlist.filter(function (w) { return !state.triaged[w.id]; });
+    }
+
+    const CATEGORY_GMAIL_TERMS = Object.freeze({
+      Security: '("security alert" OR "new sign-in" OR "new device" OR password OR verification)',
+      Finance: '(debited OR credited OR transaction OR statement OR invoice OR receipt OR payment OR UPI OR refund)',
+      Recruiting: '(interview OR application OR assessment OR recruiter OR "next steps" OR offer)',
+      Docs: '(from:drive-shares-noreply OR from:comments-noreply OR "shared with you" OR "requests access")',
+      Career: '(placement OR opening OR referral OR alumni OR internship OR hiring)'
+    });
+
+    async function answerQuery(raw, now) {
+      const p = parseQuery(raw, now);
+      const auth = loadAuth();
+      const token = tokenValid(auth) ? auth.accessToken : '';
+      const connected = Boolean(auth && auth.connected);
+      const offlineNote = connected ? 'Google session needs a refresh, so this uses your last sync.' : 'Not connected to Google yet, so this uses whatever brief is stored on this phone.';
+      const reconnect = { label: connected ? 'Reconnect Google' : 'Connect Google', connect: true };
+
+      if (p.intent === 'help') {
+        return {
+          text: 'Ask me about your calendar or inbox. For example: what\'s next, today\'s schedule, am I free at 3pm tomorrow, when is my interview, emails from Amazon this week, any security alerts, unread mail, what needs action, or catch me up.'
+        };
+      }
+
+      if (p.intent === 'summary') {
+        if (token && (!state.snapshot || Date.now() - (Date.parse(state.snapshot.generatedAt) || 0) > SYNC_INTERVAL_MS)) {
+          await runSync();
+        }
+        const snap = state.snapshot;
+        if (!snap) return { text: 'I don\'t have your brief yet. Connect Google first and I\'ll catch you up.', actions: [reconnect] };
+        const upcoming = snap.calendar.events.filter(function (ev) { return (Date.parse(ev.end) || Date.parse(ev.start) || 0) >= now.getTime(); });
+        const watch = activeWatch();
+        const high = watch.filter(function (w) { return w.priority === 'high'; });
+        const act = watch.filter(function (w) { return w.actionNeeded; });
+        const parts = [];
+        if (upcoming.length) {
+          parts.push('In the next ' + snap.window.hours + ' hours you have ' + upcoming.length + ' event' + (upcoming.length === 1 ? '' : 's') + '. First up: ' + upcoming[0].title + ', ' + whenPhrase(upcoming[0].start, upcoming[0].allDay) + '.');
+        } else if (snap.calendar.nextUpcoming) {
+          parts.push('Your calendar is clear for the next ' + snap.window.hours + ' hours. Next is ' + snap.calendar.nextUpcoming.title + ', ' + whenPhrase(snap.calendar.nextUpcoming.start) + '.');
+        } else {
+          parts.push('Your calendar is clear for the next ' + snap.window.hours + ' hours.');
+        }
+        if (high.length) {
+          parts.push(high.length + ' high-priority email' + (high.length === 1 ? '' : 's') + ': ' + joinList(high.slice(0, 3).map(function (w) { return w.subject + ' from ' + senderName(w.from); })) + '.');
+        } else {
+          parts.push('No high-priority mail.');
+        }
+        if (act.length) parts.push(act.length + ' item' + (act.length === 1 ? ' needs' : 's need') + ' action.');
+        return {
+          text: parts.join(' '),
+          events: upcoming.slice(0, 3),
+          watch: (high.length ? high : act).slice(0, 3),
+          note: token ? '' : offlineNote
+        };
+      }
+
+      if (p.intent === 'free') {
+        let start;
+        let end;
+        let label;
+        if (p.clock) {
+          const base = p.range ? startOfDay(p.range.start) : startOfDay(now);
+          start = new Date(base.getTime());
+          start.setHours(p.clock.h, p.clock.m, 0, 0);
+          if (!p.range && start < now) start = addDays(start, 1);
+          end = new Date(start.getTime() + 60 * 60 * 1000);
+          label = whenPhrase(start.toISOString());
+        } else {
+          const r = p.range || { start: now, end: addDays(startOfDay(now), 1), label: 'for the rest of today' };
+          start = r.start < now ? now : r.start;
+          end = r.end;
+          label = r.label;
+        }
+        const evs = token ? await findEvents(token, start, end, '', 25) : snapshotEvents(start, end, '');
+        const busy = evs.filter(function (ev) { return !ev.allDay; });
+        let text;
+        if (p.clock) {
+          text = busy.length
+            ? 'No, you have ' + joinList(busy.slice(0, 3).map(function (ev) { return ev.title + ' from ' + formatTime(ev.start) + ' to ' + formatTime(ev.end); })) + '.'
+            : 'Yes, you\'re free ' + label + '.';
+        } else {
+          text = busy.length ? eventsSentence(busy, label) : 'You\'re free ' + label + '.';
+        }
+        return { text: text, events: evs, note: token ? '' : offlineNote, actions: token ? [] : [reconnect] };
+      }
+
+      if (p.intent === 'mailFrom' || p.intent === 'mailAbout') {
+        const range = p.range || { start: new Date(now.getTime() - (p.intent === 'mailFrom' ? 7 : 30) * 864e5), end: now, label: p.intent === 'mailFrom' ? 'in the last 7 days' : 'in the last 30 days' };
+        const term = String(p.intent === 'mailFrom' ? p.who : p.topic).replace(/["()]/g, ' ').trim();
+        const what = p.intent === 'mailFrom' ? 'emails from ' + term : 'emails about \u201c' + term + '\u201d';
+        if (!token) {
+          const t = term.toLowerCase();
+          const hits = activeWatch().filter(function (w) {
+            return (p.intent === 'mailFrom' ? w.from : (w.from + ' ' + w.subject + ' ' + w.summary)).toLowerCase().indexOf(t) !== -1;
+          });
+          return { text: mailSentence(hits, hits.length, what, 'in your stored watchlist'), watch: hits, note: offlineNote, actions: [reconnect] };
+        }
+        const query = (p.intent === 'mailFrom' ? 'from:(' + term + ')' : '(' + term + ')') + gmailDateTerms(range);
+        const res = await gmailSearch(token, query, 8);
+        return { text: mailSentence(res.items, res.estimate, what, range.label), mails: res.items };
+      }
+
+      if (p.intent === 'when') {
+        const start = p.pastWhen ? new Date(now.getTime() - 90 * 864e5) : now;
+        const end = p.pastWhen ? now : new Date(now.getTime() + 180 * 864e5);
+        const evs = token ? await findEvents(token, start, end, p.topic, 10) : snapshotEvents(start, end, p.topic);
+        const ordered = p.pastWhen ? evs.slice().reverse() : evs;
+        if (!ordered.length) {
+          return {
+            text: 'I couldn\'t find \u201c' + p.topic + '\u201d on your calendar ' + (p.pastWhen ? 'in the last 3 months' : 'in the next 6 months') + '.',
+            note: token ? '' : offlineNote,
+            actions: [{ label: 'Search Gmail instead', ask: 'search mail for ' + p.topic }].concat(token ? [] : [reconnect])
+          };
+        }
+        const first = ordered[0];
+        const more = ordered.length > 1 ? ' I found ' + (ordered.length - 1) + ' more below.' : '';
+        return {
+          text: first.title + (p.pastWhen ? ' was ' : ' is ') + whenPhrase(first.start, first.allDay) + (first.location ? ', at ' + first.location : '') + '.' + more,
+          events: ordered.slice(0, 5),
+          note: token ? '' : offlineNote
+        };
+      }
+
+      if (p.intent === 'unread') {
+        if (token) {
+          const res = await gmailSearch(token, 'is:unread in:inbox category:primary', 6);
+          return { text: mailSentence(res.items, res.estimate, 'unread emails in your Primary inbox', 'right now').replace(/^No unread emails in your Primary inbox right now\./, 'Inbox zero! No unread mail in Primary.'), mails: res.items };
+        }
+        const unread = activeWatch().filter(function (w) { return w.unread; });
+        return { text: mailSentence(unread, unread.length, 'unread watchlist items', 'from your last sync'), watch: unread, note: offlineNote, actions: [reconnect] };
+      }
+
+      if (p.intent === 'action') {
+        const act = activeWatch().filter(function (w) { return w.actionNeeded || w.priority === 'high'; });
+        const text = act.length
+          ? act.length + ' thing' + (act.length === 1 ? '' : 's') + ' to look at: ' + joinList(act.slice(0, 4).map(function (w) { return w.subject; })) + '.'
+          : 'Nothing in your watchlist needs action right now.';
+        return { text: text, watch: act, note: state.snapshot ? '' : 'No brief stored yet.' };
+      }
+
+      if (p.intent === 'category') {
+        const cat = p.category;
+        if (cat && p.range && token) {
+          const res = await gmailSearch(token, CATEGORY_GMAIL_TERMS[cat] + gmailDateTerms(p.range), 8);
+          return { text: mailSentence(res.items, res.estimate, cat.toLowerCase() + ' emails', p.range.label), mails: res.items };
+        }
+        const items = activeWatch().filter(function (w) { return !cat || w.category === cat; });
+        const label = 'in the last ' + (state.snapshot ? state.snapshot.gmail.queryWindowHours : GMAIL_WINDOW_HOURS) + ' hours';
+        const what = cat === 'Security' ? 'security alerts' : (cat ? cat.toLowerCase() + ' emails' : 'watchlist emails');
+        return { text: mailSentence(items, items.length, what, label), watch: items, note: state.snapshot ? '' : 'No brief stored yet.' };
+      }
+
+      if (p.intent === 'next') {
+        const horizon = new Date(now.getTime() + 30 * 864e5);
+        const evs = token ? await findEvents(token, now, horizon, '', 5) : snapshotEvents(now, horizon, '');
+        const current = evs.filter(function (ev) { return !ev.allDay && (Date.parse(ev.start) || 0) <= now.getTime(); });
+        const upcoming = evs.filter(function (ev) { return (Date.parse(ev.start) || 0) > now.getTime(); });
+        const parts = [];
+        if (current.length) parts.push('You\'re in ' + current[0].title + ' until ' + formatTime(current[0].end) + '.');
+        if (upcoming.length) {
+          const n = upcoming[0];
+          const soon = n.allDay ? '' : inPhrase(n.start);
+          parts.push('Next up: ' + n.title + ', ' + whenPhrase(n.start, n.allDay) + (soon ? ', ' + soon : '') + (n.location ? ', at ' + n.location : '') + '.');
+        } else if (!current.length) {
+          parts.push(token ? 'Nothing on your calendar in the next 30 days.' : 'Nothing upcoming in your stored brief.');
+        }
+        return { text: parts.join(' '), events: current.concat(upcoming).slice(0, 3), note: token ? '' : offlineNote, actions: token ? [] : [reconnect] };
+      }
+
+      if (p.intent === 'calendar') {
+        const r = p.range || { start: now, end: new Date(now.getTime() + 24 * 3600 * 1000), label: 'in the next 24 hours' };
+        let evs = token ? await findEvents(token, r.start, r.end, p.topic, 25) : snapshotEvents(r.start, r.end, p.topic);
+        let note = token ? '' : offlineNote;
+        if (p.topic && !evs.length) {
+          evs = token ? await findEvents(token, r.start, r.end, '', 25) : snapshotEvents(r.start, r.end, '');
+          if (evs.length) note = 'Nothing matched \u201c' + p.topic + '\u201d, so here\'s everything ' + r.label + '.';
+        }
+        return { text: eventsSentence(evs, r.label), events: evs, note: note, actions: token ? [] : [reconnect] };
+      }
+
+      // Fallback: search both calendar and Gmail for the key words.
+      if (!p.topic) {
+        return { text: 'Sorry, I didn\'t catch that. Try asking what\'s next, what\'s on tomorrow, or for emails from someone.' };
+      }
+      if (!token) {
+        const t = p.topic.toLowerCase();
+        const hits = activeWatch().filter(function (w) { return (w.from + ' ' + w.subject + ' ' + w.summary).toLowerCase().indexOf(t) !== -1; });
+        const evs = snapshotEvents(new Date(now.getTime() - 864e5), new Date(now.getTime() + 2 * 864e5), p.topic);
+        return { text: 'From your stored brief: ' + evs.length + ' event' + (evs.length === 1 ? '' : 's') + ' and ' + hits.length + ' email' + (hits.length === 1 ? '' : 's') + ' mention \u201c' + p.topic + '\u201d.', events: evs, watch: hits, note: offlineNote, actions: [reconnect] };
+      }
+      const both = await Promise.allSettled([
+        findEvents(token, new Date(now.getTime() - 7 * 864e5), new Date(now.getTime() + 90 * 864e5), p.topic, 5),
+        gmailSearch(token, '(' + p.topic.replace(/["()]/g, ' ') + ')' + gmailDateTerms({ start: new Date(now.getTime() - 30 * 864e5), end: now }), 5)
+      ]);
+      const evs = both[0].status === 'fulfilled' ? both[0].value : [];
+      const mails = both[1].status === 'fulfilled' ? both[1].value.items : [];
+      if (both[0].status === 'rejected' && both[1].status === 'rejected') throw both[0].reason;
+      return {
+        text: 'For \u201c' + p.topic + '\u201d I found ' + evs.length + ' calendar event' + (evs.length === 1 ? '' : 's') + ' and ' + mails.length + ' recent email' + (mails.length === 1 ? '' : 's') + '.' + (evs[0] ? ' First: ' + evs[0].title + ', ' + whenPhrase(evs[0].start, evs[0].allDay) + '.' : ''),
+        events: evs,
+        mails: mails
+      };
+    }
+
+    function askErrorAnswer(err) {
+      if (err && err.status === 401) {
+        const a = loadAuth();
+        if (a) {
+          a.accessToken = '';
+          a.expiresAt = 0;
+          saveAuth(a);
+        }
+        return { text: 'Your Google session expired. Tap Reconnect and ask again.', actions: [{ label: 'Reconnect Google', connect: true }] };
+      }
+      if (err && err.status === 403) return { text: 'Google denied access. Make sure both Calendar and Gmail were allowed when you connected.', actions: [{ label: 'Reconnect Google', connect: true }] };
+      if (err && err.name === 'TypeError') return { text: 'I couldn\'t reach Google. Check your connection and try again.' };
+      return { text: 'Something went wrong: ' + (err && err.message ? err.message : 'unknown error') + '.' };
+    }
+
+    /* ---- speech (Apple on-device / dictation services; nothing sent to this app's servers) ---- */
+    let speechUnlocked = false;
+    let activeRecognizer = null;
+
+    function unlockSpeech() {
+      try {
+        if (speechUnlocked || !('speechSynthesis' in window)) return;
+        const u = new SpeechSynthesisUtterance(' ');
+        u.volume = 0;
+        window.speechSynthesis.speak(u);
+        speechUnlocked = true;
+      } catch (_) { /* optional */ }
+    }
+
+    function speakText(text) {
+      try {
+        if (!('speechSynthesis' in window)) return;
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(String(text || '').replace(/[\u201c\u201d]/g, '').slice(0, 700));
+        u.lang = navigator.language || 'en-US';
+        window.speechSynthesis.speak(u);
+      } catch (_) { /* optional */ }
+    }
+
+    function voiceSupported() {
+      return Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+    }
+
+    function startVoice() {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) {
+        showSnackbar('Tap the question box, then the mic on your keyboard');
+        const box = document.getElementById('ask-input');
+        if (box) box.focus();
+        return;
+      }
+      if (activeRecognizer) {
+        try { activeRecognizer.stop(); } catch (_) { /* ignore */ }
+        return;
+      }
+      const r = new SR();
+      r.lang = navigator.language || 'en-US';
+      r.interimResults = false;
+      r.maxAlternatives = 1;
+      r.continuous = false;
+      activeRecognizer = r;
+      state.ask.listening = true;
+      softRender();
+      r.onresult = function (e) {
+        const t = e.results && e.results[0] && e.results[0][0] ? String(e.results[0][0].transcript || '') : '';
+        if (t) submitAsk(t, { voice: true });
+      };
+      r.onerror = function (e) {
+        showSnackbar(e && e.error === 'not-allowed' ? 'Microphone or speech permission denied' : 'Voice input unavailable here. Use the keyboard mic instead.');
+      };
+      r.onend = function () {
+        activeRecognizer = null;
+        state.ask.listening = false;
+        softRender();
+      };
+      try {
+        r.start();
+      } catch (_) {
+        activeRecognizer = null;
+        state.ask.listening = false;
+        showSnackbar('Voice input unavailable here. Use the keyboard mic instead.');
+        softRender();
+      }
+    }
+
+    async function submitAsk(text, opts) {
+      const q = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+      if (!q || state.ask.busy) return;
+      const entry = { q: q, answer: null };
+      state.ask.log.unshift(entry);
+      state.ask.log = state.ask.log.slice(0, 20);
+      state.ask.busy = true;
+      state.ask.draft = '';
+      if (state.tab === 'ask') render();
+      let ans;
+      try {
+        ans = await answerQuery(q, new Date());
+      } catch (err) {
+        ans = askErrorAnswer(err);
+      }
+      entry.answer = ans;
+      state.ask.busy = false;
+      if (state.tab === 'ask') softRender();
+      if (state.prefs.speak || (opts && opts.voice)) speakText(ans.text);
+    }
+
     /* =========================================================================
        4. SYNTHETIC DEMO GENERATOR (100% Placeholder, Zero Personal Data)
        ========================================================================= */
@@ -2324,7 +3056,10 @@
       pin: ['M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10z', 'M12 11a2 2 0 1 0 0-4 2 2 0 0 0 0 4z'],
       video: ['M4 7h11a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z', 'M17 10l5-3v10l-5-3z'],
       spark: ['M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2L12 3z'],
-      refresh: ['M20 11a8 8 0 1 0-2.34 5.66', 'M20 4v7h-7']
+      refresh: ['M20 11a8 8 0 1 0-2.34 5.66', 'M20 4v7h-7'],
+      ask: ['M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z', 'M8 10h8', 'M8 13h5'],
+      mic: ['M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z', 'M5 11a7 7 0 0 0 14 0', 'M12 18v3'],
+      send: ['M4 12l16-8-6 16-2.5-6.5L4 12z', 'M11.5 13.5L20 4']
     });
 
     function makeIcon(name, small) {
@@ -2996,6 +3731,170 @@
       });
     }
 
+    function buildMailHit(m) {
+      const card = el('article', 'watch-card');
+      const content = el('div', 'watch-content');
+      const head = el('div', 'watch-header-row');
+      head.appendChild(el('span', 'watch-sender', senderName(m.from)));
+      if (m.receivedAt) head.appendChild(el('span', 'watch-time', formatDateShort(m.receivedAt)));
+      content.appendChild(head);
+      const subj = el('h3', 'watch-subject', m.subject);
+      if (m.unread) {
+        const dot = el('span', 'unread-dot');
+        dot.setAttribute('title', 'Unread');
+        dot.style.marginRight = '6px';
+        subj.insertBefore(dot, subj.firstChild);
+      }
+      content.appendChild(subj);
+      if (m.summary) content.appendChild(el('p', 'watch-summary', m.summary));
+      card.appendChild(content);
+      const link = buildSafeLinkNode(m.url, 'Open in Gmail', 'ext');
+      if (link) {
+        const footer = el('div', 'watch-footer');
+        footer.appendChild(link);
+        card.appendChild(footer);
+      }
+      return card;
+    }
+
+    function buildAnswerCard(ans) {
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
+      const card = el('div', 'm3-card ask-a');
+      card.appendChild(el('p', 'ask-answer-text', ans.text));
+      if (ans.note) card.appendChild(el('p', 'small-note', ans.note));
+      [['events', function (ev) { return buildEventCard(ev, tz); }],
+       ['watch', function (w) { return buildWatchCard(w, tz); }],
+       ['mails', buildMailHit]].forEach(function (pair) {
+        const list = ans[pair[0]];
+        if (!list || !list.length) return;
+        const stack = el('div', 'stack-tight');
+        list.slice(0, 8).forEach(function (item) { stack.appendChild(pair[1](item)); });
+        card.appendChild(stack);
+      });
+      const row = el('div', 'btn-row');
+      row.style.marginTop = '10px';
+      (ans.actions || []).forEach(function (a) {
+        const b = el('button', 'm3-btn m3-btn-tonal m3-btn-sm', a.label);
+        b.type = 'button';
+        b.addEventListener('click', function () {
+          if (a.connect) startGoogleAuth(false);
+          else if (a.ask) {
+            unlockSpeech();
+            submitAsk(a.ask);
+          }
+        });
+        row.appendChild(b);
+      });
+      if ('speechSynthesis' in window) {
+        const say = el('button', 'm3-btn m3-btn-outlined m3-btn-sm', 'Read aloud');
+        say.type = 'button';
+        say.addEventListener('click', function () { speakText(ans.text); });
+        row.appendChild(say);
+      }
+      if (row.childNodes.length) card.appendChild(row);
+      return card;
+    }
+
+    function renderAskTab(main) {
+      const card = el('section', 'm3-card');
+      const form = el('div', 'ask-form');
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.id = 'ask-input';
+      input.className = 'text-input';
+      input.placeholder = 'Ask about your calendar or mail…';
+      input.autocomplete = 'off';
+      input.setAttribute('enterkeyhint', 'send');
+      input.setAttribute('aria-label', 'Ask a question');
+      input.maxLength = 300;
+      input.value = state.ask.draft || '';
+      input.addEventListener('input', function () { state.ask.draft = input.value; });
+      const go = function () {
+        unlockSpeech();
+        const v = input.value;
+        input.blur();
+        submitAsk(v);
+      };
+      input.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          go();
+        }
+      });
+      form.appendChild(input);
+
+      const mic = el('button', 'icon-btn' + (state.ask.listening ? ' active' : ''));
+      mic.type = 'button';
+      mic.setAttribute('aria-label', state.ask.listening ? 'Stop listening' : 'Ask by voice');
+      mic.setAttribute('aria-pressed', state.ask.listening ? 'true' : 'false');
+      mic.appendChild(makeIcon('mic'));
+      mic.addEventListener('click', function () {
+        unlockSpeech();
+        startVoice();
+      });
+      form.appendChild(mic);
+
+      const send = el('button', 'icon-btn icon-btn-filled');
+      send.type = 'button';
+      send.setAttribute('aria-label', 'Ask');
+      send.disabled = state.ask.busy;
+      send.appendChild(makeIcon('send'));
+      send.addEventListener('click', go);
+      form.appendChild(send);
+      card.appendChild(form);
+
+      const tools = el('div', 'btn-row');
+      tools.style.marginTop = '10px';
+      const speakBtn = el('button', 'chip', 'Read answers aloud');
+      speakBtn.type = 'button';
+      speakBtn.setAttribute('aria-pressed', state.prefs.speak ? 'true' : 'false');
+      speakBtn.addEventListener('click', function () {
+        state.prefs.speak = !state.prefs.speak;
+        safeWriteLS(STORAGE_KEYS.prefs, JSON.stringify(state.prefs));
+        if (state.prefs.speak) unlockSpeech();
+        else if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+        render();
+      });
+      tools.appendChild(speakBtn);
+      card.appendChild(tools);
+      card.appendChild(el('p', 'small-note', 'Private: questions are understood on this phone; only read-only Google lookups leave it. ' +
+        (voiceSupported() ? 'The mic uses iPhone speech recognition.' : 'For voice, tap the box and use the mic on your keyboard.') +
+        ' Spoken answers are always on when you ask by voice.'));
+      main.appendChild(card);
+
+      const chips = el('div', 'chips-row');
+      ASK_SUGGESTIONS.forEach(function (s) {
+        const b = el('button', 'chip', s);
+        b.type = 'button';
+        b.disabled = state.ask.busy;
+        b.addEventListener('click', function () {
+          unlockSpeech();
+          submitAsk(s);
+        });
+        chips.appendChild(b);
+      });
+      main.appendChild(chips);
+
+      const log = el('div', 'ask-log');
+      if (!state.ask.log.length) {
+        const intro = el('div', 'm3-card-tonal');
+        intro.appendChild(el('p', 'banner-title', 'Ask anything about your schedule or inbox'));
+        intro.appendChild(el('p', 'small-note', 'Try \u201cwhen is my next interview?\u201d, \u201cemails from the bank this week\u201d, \u201cam I free Friday at 2pm?\u201d or \u201csearch mail for offer letter\u201d. Conversations aren\u2019t saved.'));
+        log.appendChild(intro);
+      }
+      state.ask.log.forEach(function (entry) {
+        log.appendChild(el('div', 'ask-q', entry.q));
+        if (!entry.answer) {
+          const pending = el('div', 'm3-card-tonal ask-a');
+          pending.appendChild(el('p', 'ask-answer-text', 'Looking that up…'));
+          log.appendChild(pending);
+          return;
+        }
+        log.appendChild(buildAnswerCard(entry.answer));
+      });
+      main.appendChild(log);
+    }
+
     function renderDataTab(main, snap) {
       // 0. Google Connection (auto-sync)
       const auth = loadAuth();
@@ -3284,6 +4183,7 @@
       const items = [
         { id: 'brief', label: 'Brief', icon: 'brief' },
         { id: 'calendar', label: 'Calendar', icon: 'calendar' },
+        { id: 'ask', label: 'Ask', icon: 'ask' },
         { id: 'watchlist', label: 'Watchlist', icon: 'mail', badge: activeWatchCount },
         { id: 'data', label: 'Data', icon: 'data' }
       ];
@@ -3305,7 +4205,7 @@
     }
 
     function renderHeader() {
-      const titles = { brief: 'Daily Brief', calendar: 'Calendar (24h)', watchlist: 'Gmail Watchlist', data: 'Data & Guard' };
+      const titles = { brief: 'Daily Brief', ask: 'Ask Brief', calendar: 'Calendar (24h)', watchlist: 'Gmail Watchlist', data: 'Data & Guard' };
       document.getElementById('top-title').textContent = titles[state.tab] || 'Daily Brief';
 
       const auth = loadAuth();
@@ -3405,6 +4305,7 @@
       if (state.tab === 'brief') renderBriefTab(main, state.snapshot);
       else if (state.tab === 'calendar') renderCalendarTab(main, state.snapshot);
       else if (state.tab === 'watchlist') renderWatchlistTab(main, state.snapshot);
+      else if (state.tab === 'ask') renderAskTab(main);
       else renderDataTab(main, state.snapshot);
     }
 
@@ -3435,6 +4336,7 @@
           if (p && typeof p === 'object') {
             if (p.theme === 'light' || p.theme === 'dark' || p.theme === 'system') state.prefs.theme = p.theme;
             state.prefs.hideInstallHint = Boolean(p.hideInstallHint);
+            state.prefs.speak = Boolean(p.speak);
           }
         } catch (_) { /* ignore corrupted prefs */ }
       }
@@ -3493,7 +4395,14 @@
       render();
 
       if (oauthResult.kind !== 'none' && oauthResult.message) showSnackbar(oauthResult.message);
-      if (oauthResult.kind === 'success') runSync();
+      // Optional deep link: ?ask=<question> (e.g. from an iOS Shortcut / Siri).
+      const askParam = oauthResult.kind === 'none' ? new URLSearchParams(window.location.search).get('ask') : null;
+      if (askParam && transport.allowStorage) {
+        try { window.history.replaceState(null, '', window.location.pathname); } catch (_) { /* ignore */ }
+        state.tab = 'ask';
+        render();
+        submitAsk(askParam.slice(0, 300));
+      } else if (oauthResult.kind === 'success') runSync();
       else if (oauthResult.kind === 'none') autoRefresh('launch');
     }
 
