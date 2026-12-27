@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="referrer" content="no-referrer">
   <meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; connect-src https://www.googleapis.com https://oauth2.googleapis.com https://nominatim.openstreetmap.org https://*.ts.net https://*.trycloudflare.com; manifest-src 'self'; base-uri 'none'; form-action 'none';">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; connect-src https://www.googleapis.com https://oauth2.googleapis.com https://nominatim.openstreetmap.org https://api.open-meteo.com https://*.ts.net https://*.trycloudflare.com; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none';">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1253,6 +1253,14 @@
     .now-sc-del { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%; background: var(--md-surface-highest); display: inline-flex; align-items: center; justify-content: center; }
     .now-sc-del .icon-svg { width: 12px; height: 12px; }
     select.text-input { appearance: none; -webkit-appearance: none; }
+    .now-quick { display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 14px; background: var(--md-surface-lowest); border: 1px solid var(--md-outline-variant); border-radius: var(--md-radius-full); box-shadow: var(--md-shadow-1); }
+    .now-quick:focus-within { border-color: var(--md-primary); }
+    .now-quick-input { flex: 1; min-width: 0; border: 0; background: transparent; padding: 6px 0; font-size: 0.9rem; outline: none; }
+    .now-quick-btn { width: 34px; height: 34px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--md-surface-container); color: var(--md-on-surface); flex-shrink: 0; }
+    .now-quick-btn.active { background: var(--md-error-container); color: var(--md-on-error-container); }
+    .now-note { margin: 0; padding: 8px 10px; border-radius: var(--md-radius-sm); background: rgba(0, 0, 0, 0.05); font-size: 0.82rem; line-height: 1.35; overflow-wrap: anywhere; }
+    @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .now-note { background: rgba(255, 255, 255, 0.08); } }
+    :root[data-theme="dark"] .now-note { background: rgba(255, 255, 255, 0.08); }
   </style>
 </head>
 <body>
@@ -1301,7 +1309,9 @@
       habits: 'brief_ios.habits.v1',
       orders: 'brief_ios.orders.v1',
       agent: 'brief_ios.agent.v1',
-      geo: 'brief_ios.geo.v1'
+      geo: 'brief_ios.geo.v1',
+      life: 'brief_ios.life.v1',
+      weather: 'brief_ios.weather.v1'
     });
 
     const MAX_JSON_BYTES = 512 * 1024;
@@ -1344,7 +1354,9 @@
       Object.freeze({ host: 'www.instagram.com', pathPrefix: '/', label: 'Instagram' }),
       Object.freeze({ host: 'www.zeptonow.com', pathPrefix: '/', label: 'Zepto' }),
       Object.freeze({ host: 'blinkit.com', pathPrefix: '/', label: 'Blinkit' }),
-      Object.freeze({ host: 'www.swiggy.com', pathPrefix: '/', label: 'Swiggy' })
+      Object.freeze({ host: 'www.swiggy.com', pathPrefix: '/', label: 'Swiggy' }),
+      Object.freeze({ host: 'www.zomato.com', pathPrefix: '/', label: 'Zomato' }),
+      Object.freeze({ host: 'www.bigbasket.com', pathPrefix: '/', label: 'BigBasket' })
     ]);
 
     /* The only endpoints fetch() may ever call (also pinned by CSP connect-src). */
@@ -1352,7 +1364,8 @@
       Object.freeze({ host: 'www.googleapis.com', pathPrefix: '/calendar/v3/', label: 'Calendar API (read-only)' }),
       Object.freeze({ host: 'www.googleapis.com', pathPrefix: '/gmail/v1/users/me/', label: 'Gmail API (read-only)' }),
       Object.freeze({ host: 'oauth2.googleapis.com', pathPrefix: '/revoke', label: 'Token revoke' }),
-      Object.freeze({ host: 'nominatim.openstreetmap.org', pathPrefix: '/search', label: 'Address lookup (OpenStreetMap)' })
+      Object.freeze({ host: 'nominatim.openstreetmap.org', pathPrefix: '/search', label: 'Address lookup (OpenStreetMap)' }),
+      Object.freeze({ host: 'api.open-meteo.com', pathPrefix: '/v1/forecast', label: 'Rain forecast (Open-Meteo)' })
       /* Plus your paired agent's /feed on *.ts.net or *.trycloudflare.com (see checkAgentUrl). */
     ]);
 
@@ -1429,10 +1442,12 @@
     const state = {
       tab: 'now',
       habits: null,
-      orders: { fetchedAt: 0, events: [], status: '' },
-      agent: { url: '', key: '', feed: null, fetchedAt: 0, error: '' },
+      orders: { fetchedAt: 0, events: [], learnedItems: {}, restaurants: {}, status: '' },
+      life: { fetchedAt: 0, bills: [], parcels: [], trips: [], status: '' },
+      weather: {},
+      agent: { url: '', key: '', feed: null, fetchedAt: 0, error: '', pushOn: false },
       geo: {},
-      nowUi: { adding: false },
+      nowUi: { adding: false, quickDraft: '', quickCard: null, tweaking: false, listening: false },
       snapshot: null,
       triaged: {},
       prefs: { theme: 'system', hideInstallHint: false, speak: false },
@@ -1850,7 +1865,9 @@
       safeRemoveLS(STORAGE_KEYS.oauthState);
       safeRemoveLS(STORAGE_KEYS.silentAttempt);
       safeRemoveLS(STORAGE_KEYS.orders);
-      state.orders = { fetchedAt: 0, events: [], status: '' };
+      safeRemoveLS(STORAGE_KEYS.life);
+      state.orders = { fetchedAt: 0, events: [], learnedItems: {}, restaurants: {}, status: '' };
+      state.life = { fetchedAt: 0, bills: [], parcels: [], trips: [], status: '' };
       state.snapshot = null;
       state.sync = { status: 'idle', message: '' };
     }
@@ -2241,6 +2258,7 @@
         state.snapshot = normalized;
         pruneTriaged();
         refreshOrderHistory(false);
+        refreshLifeSignals(false);
         state.sync = messages.length
           ? { status: 'partial', message: messages.join(' · ') }
           : { status: 'ok', message: '' };
@@ -3111,7 +3129,10 @@
       bolt: ['M13 2L4 14h7l-1 8 9-12h-7l1-8z'],
       car: ['M5 17h14', 'M5 17v-5l2-5h10l2 5v5', 'M7 17v2', 'M17 17v2', 'M8 13h.01', 'M16 13h.01'],
       cart: ['M3 4h2l2.4 10.2a2 2 0 0 0 2 1.6h7.6a2 2 0 0 0 2-1.6L21 8H6', 'M9 20h.01', 'M17 20h.01'],
-      food: ['M7 3v8', 'M5 3v5a2 2 0 0 0 4 0V3', 'M7 11v10', 'M17 3c-2 1-3 3.5-3 6.5V13h3v8']
+      food: ['M7 3v8', 'M5 3v5a2 2 0 0 0 4 0V3', 'M7 11v10', 'M17 3c-2 1-3 3.5-3 6.5V13h3v8'],
+      plane: ['M17.8 19.2L16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z'],
+      box: ['M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z', 'M12 12l8-4.5', 'M12 12v9', 'M12 12L4 7.5'],
+      bill: ['M6 3h12v18l-3-2-3 2-3-2-3 2V3z', 'M9 8h6', 'M9 12h6', 'M9 16h4']
     });
 
     function makeIcon(name, small) {
@@ -4223,28 +4244,37 @@
     /* =========================================================================
        11b. NOW ENGINE — "know what I need the moment I open the app"
        Everything here runs on this phone. Inputs: the synced Calendar/Gmail
-       brief, order receipts found in Gmail (metadata only), what you tap in
-       this app (learned per time-of-day), your saved places/shortcuts, and an
-       optional always-on agent feed that pre-fills carts. Nothing is ever
-       paid, booked or sent from here — every action just opens the right app.
+       brief, item-level order receipts + bills/parcels/travel from Gmail
+       (metadata + snippet only), weather-aware commute buffers (Open-Meteo),
+       what you tap in this app (learned per time-of-day), saved places &
+       shortcuts, a 2-second quick/voice bar, and an optional always-on agent
+       feed (with price comparison, cart tweaks & native iPhone Web Push).
+       Nothing is ever paid, booked or sent from here.
        ========================================================================= */
     const ORDER_SOURCES = Object.freeze([
-      Object.freeze({ id: 'zepto', label: 'Zepto', kind: 'grocery', from: /zepto/i, subj: /(order|deliver|invoice|receipt|bill)/i, not: /(offer|% off|sale|cashback|coupon|pass\b)/i }),
-      Object.freeze({ id: 'blinkit', label: 'Blinkit', kind: 'grocery', from: /(blinkit|grofers)/i, subj: /(order|deliver|invoice|receipt|bill)/i, not: /(offer|% off|sale|cashback|coupon)/i }),
+      Object.freeze({ id: 'zepto', label: 'Zepto', kind: 'grocery', from: /zepto/i, subj: /(order|deliver|invoice|receipt|bill|summary)/i, not: /(offer|% off|sale|cashback|coupon|pass\b)/i }),
+      Object.freeze({ id: 'blinkit', label: 'Blinkit', kind: 'grocery', from: /(blinkit|grofers)/i, subj: /(order|deliver|invoice|receipt|bill|summary)/i, not: /(offer|% off|sale|cashback|coupon)/i }),
       Object.freeze({ id: 'instamart', label: 'Instamart', kind: 'grocery', from: /swiggy/i, subj: /instamart/i, not: /(offer|% off|sale|cashback|coupon)/i }),
-      Object.freeze({ id: 'swiggy', label: 'Swiggy', kind: 'food', from: /swiggy/i, subj: /(order|deliver|invoice|receipt|bill)/i, not: /(instamart|dineout|genie|offer|% off|sale|cashback|coupon|one membership)/i }),
+      Object.freeze({ id: 'bigbasket', label: 'BigBasket', kind: 'grocery', from: /bigbasket/i, subj: /(order|deliver|invoice|receipt|bill)/i, not: /(offer|% off|sale|cashback|coupon)/i }),
+      Object.freeze({ id: 'swiggy', label: 'Swiggy', kind: 'food', from: /swiggy/i, subj: /(order|deliver|invoice|receipt|bill|summary)/i, not: /(instamart|dineout|genie|offer|% off|sale|cashback|coupon|one membership)/i }),
+      Object.freeze({ id: 'zomato', label: 'Zomato', kind: 'food', from: /zomato/i, subj: /(order|deliver|invoice|receipt|bill|summary)/i, not: /(offer|% off|sale|cashback|coupon|gold|district)/i }),
       Object.freeze({ id: 'uber', label: 'Uber', kind: 'ride', from: /uber\.com/i, subj: /(trip|ride)/i, not: /(eats|offer|% off|promo)/i }),
       Object.freeze({ id: 'rapido', label: 'Rapido', kind: 'ride', from: /rapido/i, subj: /(ride|trip|invoice|receipt)/i, not: /(offer|% off|promo|cashback)/i })
     ]);
-    const ORDER_QUERY = 'newer_than:120d -category:promotions -category:social from:(zepto OR zeptonow OR blinkit OR grofers OR swiggy OR uber OR rapido)';
+    const ORDER_QUERY = 'newer_than:120d -category:promotions -category:social from:(zepto OR zeptonow OR blinkit OR grofers OR swiggy OR zomato OR bigbasket OR uber OR rapido)';
+    const LIFE_QUERY = 'newer_than:14d -category:promotions -category:social ("due on" OR "due date" OR "payment due" OR "statement" OR "out for delivery" OR "arriving today" OR "arriving tomorrow" OR "web check-in" OR "boarding pass" OR "flight" OR "PNR")';
     const ORDER_REFRESH_MS = 6 * 3600 * 1000;
+    const LIFE_REFRESH_MS = 2 * 3600 * 1000;
+    const WEATHER_TTL_MS = 2 * 3600 * 1000;
     const STORE_LINKS = Object.freeze({
       zepto: { label: 'Zepto', home: 'https://www.zeptonow.com/', search: 'https://www.zeptonow.com/search?query=' },
       blinkit: { label: 'Blinkit', home: 'https://blinkit.com/', search: 'https://blinkit.com/s/?q=' },
       instamart: { label: 'Instamart', home: 'https://www.swiggy.com/instamart', search: 'https://www.swiggy.com/instamart/search?query=' },
-      swiggy: { label: 'Swiggy', home: 'https://www.swiggy.com/', search: 'https://www.swiggy.com/search?query=' }
+      bigbasket: { label: 'BigBasket', home: 'https://www.bigbasket.com/', search: 'https://www.bigbasket.com/ps/?q=' },
+      swiggy: { label: 'Swiggy', home: 'https://www.swiggy.com/', search: 'https://www.swiggy.com/search?query=' },
+      zomato: { label: 'Zomato', home: 'https://www.zomato.com/', search: 'https://www.zomato.com/' }
     });
-    const AGENT_STORE_MAP = Object.freeze({ zepto: 'zepto', blinkit: 'blinkit', swiggy_im: 'instamart', instamart: 'instamart', swiggy_food: 'swiggy', swiggy: 'swiggy' });
+    const AGENT_STORE_MAP = Object.freeze({ zepto: 'zepto', blinkit: 'blinkit', swiggy_im: 'instamart', instamart: 'instamart', bigbasket: 'bigbasket', swiggy_food: 'swiggy', swiggy: 'swiggy', zomato: 'zomato' });
     const AGENT_HOST_SUFFIXES = Object.freeze(['.ts.net', '.trycloudflare.com']);
     const SHORTCUT_TYPES = Object.freeze([
       { id: 'whatsapp', label: 'WhatsApp chat', hint: 'Phone with country code, e.g. 919812345678' },
@@ -4256,6 +4286,7 @@
       { id: 'instamart', label: 'Instamart search', hint: 'What to search' },
       { id: 'swiggy', label: 'Swiggy food search', hint: 'Dish or restaurant' }
     ]);
+    const ITEM_STOP_RE = /^(your|order|delivered|delivery|total|amount|paid|invoice|receipt|summary|swiggy|zepto|blinkit|instamart|zomato|bigbasket|thank|thanks|hi|hello|dear|item|items|qty|quantity|rs|inr|tax|gst|discount|savings|fee|charges|bill|address|payment|upi|card|cash|view|track|help|support|rate|review)$/i;
 
     function defaultHabits() {
       return { v: 1, taps: [], catalog: {}, dismiss: {}, places: {}, shortcuts: [], staples: '', travelMin: 30 };
@@ -4281,23 +4312,43 @@
 
     function loadOrders() {
       const o = parseJsonSafe(safeReadLS(STORAGE_KEYS.orders));
-      if (!o || !Array.isArray(o.events)) return { fetchedAt: 0, events: [], status: '' };
+      if (!o || !Array.isArray(o.events)) return { fetchedAt: 0, events: [], learnedItems: {}, restaurants: {}, status: '' };
       return {
         fetchedAt: Number(o.fetchedAt) || 0,
         events: o.events.filter(function (e) { return e && typeof e.s === 'string' && Number.isFinite(e.t); }).slice(0, 400),
+        learnedItems: (o.learnedItems && typeof o.learnedItems === 'object') ? o.learnedItems : {},
+        restaurants: (o.restaurants && typeof o.restaurants === 'object') ? o.restaurants : {},
         status: typeof o.status === 'string' ? o.status : ''
       };
     }
 
+    function loadLife() {
+      const l = parseJsonSafe(safeReadLS(STORAGE_KEYS.life));
+      if (!l || typeof l !== 'object') return { fetchedAt: 0, bills: [], parcels: [], trips: [], status: '' };
+      return {
+        fetchedAt: Number(l.fetchedAt) || 0,
+        bills: Array.isArray(l.bills) ? l.bills.slice(0, 20) : [],
+        parcels: Array.isArray(l.parcels) ? l.parcels.slice(0, 20) : [],
+        trips: Array.isArray(l.trips) ? l.trips.slice(0, 20) : [],
+        status: typeof l.status === 'string' ? l.status : ''
+      };
+    }
+
+    function loadWeatherCache() {
+      const w = parseJsonSafe(safeReadLS(STORAGE_KEYS.weather));
+      return (w && typeof w === 'object' && !Array.isArray(w)) ? w : {};
+    }
+
     function loadAgent() {
       const a = parseJsonSafe(safeReadLS(STORAGE_KEYS.agent));
-      if (!a || typeof a !== 'object') return { url: '', key: '', feed: null, fetchedAt: 0, error: '' };
+      if (!a || typeof a !== 'object') return { url: '', key: '', feed: null, fetchedAt: 0, error: '', pushOn: false };
       return {
         url: typeof a.url === 'string' ? a.url : '',
         key: typeof a.key === 'string' ? a.key : '',
         feed: (a.feed && Array.isArray(a.feed.items)) ? a.feed : null,
         fetchedAt: Number(a.fetchedAt) || 0,
-        error: typeof a.error === 'string' ? a.error : ''
+        error: typeof a.error === 'string' ? a.error : '',
+        pushOn: Boolean(a.pushOn)
       };
     }
 
@@ -4347,7 +4398,6 @@
       return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
     }
 
-    /* Weighted "how often do I do this around now" score from timestamps. */
     function timeAffinity(times, nowMs) {
       let score = 0;
       let hits = 0;
@@ -4406,20 +4456,25 @@
       }
     }
 
-    function rideActions(address, nickname) {
-      return [
-        { k: 'uber:' + address.toLowerCase(), label: 'Uber', href: uberLink(address, nickname), kind: 'ride', primary: true, address: address },
-        { k: 'rapido:any', label: 'Rapido', href: 'https://www.rapido.bike/', kind: 'ride', copy: address },
-        { k: 'maps:' + address.toLowerCase(), label: 'Maps', href: mapsLink(address), kind: 'ride' }
-      ];
+    function rideActions(address, nickname, rainLikely) {
+      const uber = { k: 'uber:' + address.toLowerCase(), label: rainLikely ? 'Uber (Cab)' : 'Uber', href: uberLink(address, nickname), kind: 'ride', primary: true, address: address };
+      const rapido = { k: 'rapido:any', label: 'Rapido', href: 'https://www.rapido.bike/', kind: 'ride', copy: address };
+      const maps = { k: 'maps:' + address.toLowerCase(), label: 'Maps', href: mapsLink(address), kind: 'ride' };
+      return rainLikely ? [uber, maps, rapido] : [uber, rapido, maps];
     }
 
-    /* ---------- geocoding (OpenStreetMap, cached forever, best-effort) ---------- */
+    /* ---------- geocoding + Open-Meteo rain check (free, no key) ---------- */
     const geoQueue = [];
     let geoBusy = false;
     function ensureGeocoded(address) {
       const key = String(address || '').trim().toLowerCase();
-      if (!key || state.geo[key] || geoQueue.indexOf(key) !== -1 || geoQueue.length > 5) return;
+      if (!key) return;
+      const g = state.geo[key];
+      if (g && Number.isFinite(g.lat) && Number.isFinite(g.lng)) {
+        ensureWeather(g.lat, g.lng);
+        return;
+      }
+      if (g || geoQueue.indexOf(key) !== -1 || geoQueue.length > 5) return;
       geoQueue.push(key);
       if (!geoBusy) drainGeoQueue();
     }
@@ -4437,13 +4492,92 @@
           const hit = Array.isArray(arr) && arr[0];
           state.geo[key] = hit ? { lat: Number(hit.lat), lng: Number(hit.lon) } : { miss: true };
           safeWriteLS(STORAGE_KEYS.geo, JSON.stringify(state.geo));
+          if (hit) ensureWeather(Number(hit.lat), Number(hit.lon));
         } catch (_) { /* offline: try again next launch */ }
         await new Promise(function (r) { setTimeout(r, 1100); });
       }
       geoBusy = false;
+      if (state.tab === 'now') softRender();
     }
 
-    /* ---------- order history from Gmail receipts (metadata only) ---------- */
+    function weatherCellKey(lat, lng) {
+      return Number(lat).toFixed(2) + ',' + Number(lng).toFixed(2);
+    }
+
+    const weatherInFlight = {};
+    function ensureWeather(lat, lng) {
+      if (!Number.isFinite(lat) || !Number.isFinite(lng) || !transport.allowStorage) return;
+      const cell = weatherCellKey(lat, lng);
+      const cached = state.weather[cell];
+      if ((cached && Date.now() - cached.ts < WEATHER_TTL_MS) || weatherInFlight[cell]) return;
+      const u = 'https://api.open-meteo.com/v1/forecast?latitude=' + Number(lat).toFixed(2) +
+        '&longitude=' + Number(lng).toFixed(2) +
+        '&hourly=precipitation_probability,precipitation&forecast_days=2&timezone=UTC';
+      const check = checkHttpsAgainst(u, API_HTTPS_RULES);
+      if (!check.ok) return;
+      weatherInFlight[cell] = fetch(check.href, { method: 'GET', mode: 'cors', credentials: 'omit', cache: 'no-store', redirect: 'error' })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (data) {
+          if (!data || !data.hourly || !Array.isArray(data.hourly.time)) return;
+          state.weather[cell] = {
+            ts: Date.now(),
+            time: data.hourly.time.slice(0, 48),
+            prob: (data.hourly.precipitation_probability || []).slice(0, 48),
+            mm: (data.hourly.precipitation || []).slice(0, 48)
+          };
+          safeWriteLS(STORAGE_KEYS.weather, JSON.stringify(state.weather));
+          if (state.tab === 'now') softRender();
+        })
+        .catch(function () { /* ignore offline */ })
+        .finally(function () { delete weatherInFlight[cell]; });
+    }
+
+    function rainAt(address, targetMs) {
+      const geo = state.geo[String(address || '').trim().toLowerCase()];
+      if (!geo || !Number.isFinite(geo.lat) || !Number.isFinite(geo.lng)) return null;
+      const w = state.weather[weatherCellKey(geo.lat, geo.lng)];
+      if (!w || !Array.isArray(w.time)) return null;
+      let maxProb = 0;
+      let maxMm = 0;
+      for (let i = 0; i < w.time.length; i++) {
+        const ms = Date.parse(w.time[i] + 'Z');
+        if (!Number.isFinite(ms)) continue;
+        if (Math.abs(ms - targetMs) <= 90 * 60000) {
+          maxProb = Math.max(maxProb, Number(w.prob[i]) || 0);
+          maxMm = Math.max(maxMm, Number(w.mm[i]) || 0);
+        }
+      }
+      if (maxProb >= 50 || maxMm >= 0.5) return { prob: Math.round(maxProb), mm: Number(maxMm.toFixed(1)) };
+      return null;
+    }
+
+    /* ---------- deep Gmail intelligence (receipts + bills/parcels/travel) ---------- */
+    function extractReceiptItems(subject, snippet, src) {
+      const items = [];
+      const text = decodeEntities(String(subject || '') + ' ' + String(snippet || ''));
+      // Look for "Items: Milk, Eggs, Bread" or "ordered Milk, Eggs"
+      const m = text.match(/(?:items?|ordered|containing|includes?|cart)\s*[:\-]\s*([^.|;\n]{3,140})/i);
+      if (m && m[1]) {
+        m[1].split(/[,•+&]/).forEach(function (part) {
+          const clean = part.replace(/\b\d+\s*(x|pcs?|kg|g|gm|ml|l|ltr|pack)\b/ig, '')
+            .replace(/₹\s*[\d,.]+/g, '')
+            .replace(/\s+/g, ' ').trim();
+          if (clean.length >= 3 && clean.length <= 36 && !ITEM_STOP_RE.test(clean) && !/^\d+$/.test(clean)) {
+            items.push(clean);
+          }
+        });
+      }
+      // Food restaurant extraction: "order from Empire Restaurant"
+      let restaurant = '';
+      if (src === 'swiggy' || src === 'zomato') {
+        const rm = text.match(/(?:order(?:ed)?\s+from|delivered\s+from|at)\s+([A-Z][A-Za-z0-9 '&\-]{2,36})(?:\s+(?:has|is|was|delivered|arrived|order|in|on|via)|[.,!|]|$)/);
+        if (rm && rm[1] && !ITEM_STOP_RE.test(rm[1].trim())) {
+          restaurant = rm[1].trim();
+        }
+      }
+      return { items: items.slice(0, 8), restaurant: restaurant };
+    }
+
     let ordersInFlight = null;
     function refreshOrderHistory(force) {
       if (ordersInFlight) return ordersInFlight;
@@ -4459,6 +4593,8 @@
           return apiGet('/gmail/v1/users/me/messages/' + encodeURIComponent(m.id), { format: 'metadata', metadataHeaders: ['From', 'Subject'] }, auth.accessToken);
         });
         const raw = [];
+        const learnedItems = {};
+        const restaurants = {};
         metas.forEach(function (r) {
           if (!r.ok) return;
           const m = r.value;
@@ -4468,9 +4604,29 @@
           });
           const src = classifyOrderEmail(h.from || '', h.subject || '');
           const t = Number(m.internalDate);
-          if (src && Number.isFinite(t)) raw.push({ s: src, t: t });
+          if (!src || !Number.isFinite(t)) return;
+          raw.push({ s: src, t: t });
+          const ex = extractReceiptItems(h.subject || '', m.snippet || '', src);
+          ex.items.forEach(function (name) {
+            const k = name.toLowerCase();
+            if (!learnedItems[k]) learnedItems[k] = { name: name, store: src, count: 0, last: 0 };
+            learnedItems[k].count += 1;
+            if (t > learnedItems[k].last) { learnedItems[k].last = t; learnedItems[k].store = src; }
+          });
+          if (ex.restaurant) {
+            const rk = ex.restaurant.toLowerCase();
+            if (!restaurants[rk]) restaurants[rk] = { name: ex.restaurant, store: src, count: 0, last: 0 };
+            restaurants[rk].count += 1;
+            if (t > restaurants[rk].last) restaurants[rk].last = t;
+          }
         });
-        state.orders = { fetchedAt: Date.now(), events: dedupeOrders(raw), status: refs.length ? '' : 'No order receipts found in the last 120 days' };
+        state.orders = {
+          fetchedAt: Date.now(),
+          events: dedupeOrders(raw),
+          learnedItems: learnedItems,
+          restaurants: restaurants,
+          status: refs.length ? '' : 'No order receipts found in the last 120 days'
+        };
         safeWriteLS(STORAGE_KEYS.orders, JSON.stringify(state.orders));
         return true;
       })().catch(function (err) {
@@ -4483,6 +4639,140 @@
       return ordersInFlight;
     }
 
+    function parseDueDateMs(text, refMs) {
+      const s = String(text || '');
+      const rel = s.match(/due\s+in\s+(\d{1,2})\s+day/i);
+      if (rel) return refMs + Number(rel[1]) * 86400000;
+      const months = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
+      const m1 = s.match(/due(?:\s+(?:on|by|date))?\s*[:\-]?\s*(\d{1,2})(?:st|nd|rd|th)?[\s\-]+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*(?:[\s,]+(\d{4}))?/i);
+      const m2 = !m1 && s.match(/due(?:\s+(?:on|by|date))?\s*[:\-]?\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s\-]+(\d{1,2})(?:st|nd|rd|th)?(?:[\s,]+(\d{4}))?/i);
+      const hit = m1 || m2;
+      if (!hit) return 0;
+      const day = Number(m1 ? hit[1] : hit[2]);
+      const mon = months[String(m1 ? hit[2] : hit[1]).slice(0, 3).toLowerCase()];
+      const base = new Date(refMs);
+      let yr = hit[3] ? Number(hit[3]) : base.getFullYear();
+      const cand = new Date(yr, mon, day, 18, 0, 0);
+      if (!hit[3] && cand.getTime() < refMs - 60 * 86400000) cand.setFullYear(yr + 1);
+      return Number.isNaN(cand.getTime()) ? 0 : cand.getTime();
+    }
+
+    function parseRupeeAmount(text) {
+      const m = String(text || '').match(/(?:₹|Rs\.?|INR)\s*([\d,]+(?:\.\d{1,2})?)/i);
+      return m ? '₹' + m[1] : '';
+    }
+
+    function parseLifeMessage(m, email) {
+      const h = {};
+      ((m.payload && Array.isArray(m.payload.headers)) ? m.payload.headers : []).forEach(function (x) {
+        if (x && typeof x.name === 'string') h[x.name.toLowerCase()] = String(x.value || '');
+      });
+      const from = h.from || '';
+      const subj = decodeEntities(h.subject || '');
+      const snip = decodeEntities(m.snippet || '');
+      const text = subj + ' ' + snip;
+      const t = Number(m.internalDate) || Date.now();
+      const tid = String(m.threadId || m.id || '');
+      const url = 'https://mail.google.com/mail/?authuser=' + encodeURIComponent(email || '') + '#all/' + encodeURIComponent(tid);
+
+      // 1. Flight / Train / Check-in
+      if (/(indigo|air india|airindia|akasa|spicejet|vistara|makemytrip|ixigo|irctc|goibibo|cleartrip)/i.test(from + ' ' + subj) &&
+          /(web check-?in|boarding|flight|pnr|ticket|itinerary|departure)/i.test(text)) {
+        const fl = text.match(/\b(6E|AI|QP|SG|UK|IX)[\s\-]?(\d{2,4})\b/i);
+        const code = fl ? (fl[1].toUpperCase() + '-' + fl[2]) : '';
+        const isTrain = /irctc|train/i.test(from + ' ' + text);
+        return {
+          kind: 'trip',
+          id: tid,
+          ts: t,
+          title: /web check-?in|check-?in open/i.test(text)
+            ? ('Web check-in open' + (code ? ' · ' + code : ''))
+            : (isTrain ? 'Train trip upcoming' : ('Flight' + (code ? ' ' + code : '') + ' upcoming')),
+          issuer: senderName(from),
+          isTrain: isTrain,
+          subject: subj.slice(0, 100),
+          url: url
+        };
+      }
+
+      // 2. Parcel / Delivery arriving
+      if (/(amazon|flipkart|myntra|nykaa|bluedart|delhivery|ekart|xpressbees|dtdc|meesho|ajio)/i.test(from + ' ' + subj) &&
+          /(out for delivery|arriving today|arriving tomorrow|will be delivered today|delivery today)/i.test(text) &&
+          !/(delivered|was delivered|has been delivered)/i.test(subj)) {
+        const outNow = /out for delivery|arriving today|today/i.test(text);
+        return {
+          kind: 'parcel',
+          id: tid,
+          ts: t,
+          urgent: outNow,
+          title: senderName(from) + (outNow ? ' parcel arriving today' : ' parcel arriving soon'),
+          subject: subj.slice(0, 100),
+          url: url
+        };
+      }
+
+      // 3. Bills / Credit card statements due
+      if (/(statement|credit card|bill|electricity|broadband|postpaid|payment due|due date|autopay)/i.test(text) &&
+          !/(paid|received your payment|thank you for paying|offer|% off)/i.test(subj)) {
+        const amount = parseRupeeAmount(text);
+        const dueMs = parseDueDateMs(text, t);
+        if (dueMs || (amount && /due|statement|bill/i.test(subj))) {
+          return {
+            kind: 'bill',
+            id: tid,
+            ts: t,
+            issuer: senderName(from),
+            amount: amount,
+            dueMs: dueMs,
+            subject: subj.slice(0, 100),
+            url: url
+          };
+        }
+      }
+      return null;
+    }
+
+    let lifeInFlight = null;
+    function refreshLifeSignals(force) {
+      if (lifeInFlight) return lifeInFlight;
+      const auth = loadAuth();
+      if (!tokenValid(auth) || !transport.allowStorage) return Promise.resolve(false);
+      if (!force && Date.now() - state.life.fetchedAt < LIFE_REFRESH_MS) return Promise.resolve(false);
+      lifeInFlight = (async function () {
+        const list = await apiGet('/gmail/v1/users/me/messages', { q: LIFE_QUERY, maxResults: 30 }, auth.accessToken);
+        const refs = (Array.isArray(list.messages) ? list.messages : []).filter(function (m) {
+          return m && /^[0-9a-f]+$/i.test(String(m.id || ''));
+        });
+        const metas = await mapLimit(refs, 6, function (m) {
+          return apiGet('/gmail/v1/users/me/messages/' + encodeURIComponent(m.id), { format: 'metadata', metadataHeaders: ['From', 'Subject'] }, auth.accessToken);
+        });
+        const bills = [];
+        const parcels = [];
+        const trips = [];
+        const seen = {};
+        const email = auth.email || '';
+        metas.forEach(function (r) {
+          if (!r.ok) return;
+          const parsed = parseLifeMessage(r.value, email);
+          if (!parsed || seen[parsed.id]) return;
+          seen[parsed.id] = true;
+          if (parsed.kind === 'bill') bills.push(parsed);
+          else if (parsed.kind === 'parcel') parcels.push(parsed);
+          else if (parsed.kind === 'trip') trips.push(parsed);
+        });
+        state.life = { fetchedAt: Date.now(), bills: bills.slice(0, 10), parcels: parcels.slice(0, 10), trips: trips.slice(0, 10), status: '' };
+        safeWriteLS(STORAGE_KEYS.life, JSON.stringify(state.life));
+        return true;
+      })().catch(function (err) {
+        state.life.status = 'Life signals: ' + (err && err.message ? err.message : 'failed');
+        return false;
+      }).finally(function () {
+        lifeInFlight = null;
+        if (state.tab === 'now') softRender();
+      });
+      return lifeInFlight;
+    }
+
     function classifyOrderEmail(from, subject) {
       for (let i = 0; i < ORDER_SOURCES.length; i++) {
         const s = ORDER_SOURCES[i];
@@ -4491,7 +4781,6 @@
       return null;
     }
 
-    /* One order often sends 2-3 emails (placed, delivered, invoice): merge within 4h. */
     function dedupeOrders(events) {
       const sorted = events.slice().sort(function (a, b) { return a.t - b.t; });
       const out = [];
@@ -4520,7 +4809,60 @@
       return { count: times.length, last: last, daysSince: (nowMs - last) / 86400000, every: every, times: times };
     }
 
-    /* ---------- optional always-on agent feed (pre-filled carts) ---------- */
+    function mergedStaplesForStore(src) {
+      const manual = state.habits.staples.split(/[,\n]/).map(function (s) { return s.trim(); }).filter(Boolean);
+      const seen = {};
+      manual.forEach(function (m) { seen[m.toLowerCase()] = true; });
+      const learned = Object.keys(state.orders.learnedItems || {}).map(function (k) { return state.orders.learnedItems[k]; })
+        .filter(function (it) { return it && it.name && (!src || it.store === src || it.count >= 2) && !seen[it.name.toLowerCase()]; })
+        .sort(function (a, b) { return (b.count - a.count) || (b.last - a.last); })
+        .map(function (it) { return it.name; });
+      return manual.concat(learned).slice(0, 12);
+    }
+
+    /* ---------- Calendar free-slot finder for cross-signal reply drafts ---------- */
+    function findNextFreeSlot(nowMs) {
+      const snap = state.snapshot;
+      if (!snap || !Array.isArray(snap.calendar.events)) return '';
+      const d = new Date(nowMs);
+      const startH = Math.max(9, d.getHours() + (d.getMinutes() >= 30 ? 1 : 0));
+      let winStart = new Date(d.getFullYear(), d.getMonth(), d.getDate(), startH, 0, 0).getTime();
+      let winEnd = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 19, 0, 0).getTime();
+      let dayWordLbl = 'today';
+      if (winStart >= winEnd - 45 * 60000) {
+        const tmr = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 10, 0, 0);
+        winStart = tmr.getTime();
+        winEnd = new Date(tmr.getFullYear(), tmr.getMonth(), tmr.getDate(), 18, 0, 0).getTime();
+        dayWordLbl = 'tomorrow';
+      }
+      const busy = snap.calendar.events
+        .filter(function (ev) { return !ev.allDay && Date.parse(ev.start) && Date.parse(ev.end); })
+        .map(function (ev) { return [Date.parse(ev.start), Date.parse(ev.end)]; })
+        .filter(function (b) { return b[1] > winStart && b[0] < winEnd; })
+        .sort(function (a, b) { return a[0] - b[0]; });
+      let cursor = winStart;
+      for (let i = 0; i < busy.length; i++) {
+        if (busy[i][0] - cursor >= 45 * 60000) {
+          const endSlot = Math.min(busy[i][0], cursor + 90 * 60000);
+          return clockLabel(cursor) + '–' + clockLabel(endSlot) + ' ' + dayWordLbl;
+        }
+        cursor = Math.max(cursor, busy[i][1]);
+      }
+      if (winEnd - cursor >= 45 * 60000) {
+        const endSlot = Math.min(winEnd, cursor + 90 * 60000);
+        return clockLabel(cursor) + '–' + clockLabel(endSlot) + ' ' + dayWordLbl;
+      }
+      return '';
+    }
+
+    function isHumanMeetingMail(w) {
+      if (!w || state.triaged[w.id] || w.category === 'Security') return false;
+      if (/(noreply|no-reply|donotreply|notifications?@|alerts?@|mailer|automated|newsletter|support@)/i.test(w.from || '')) return false;
+      const txt = String(w.subject || '') + ' ' + String(w.summary || '');
+      return /(\bcall\b|\bmeet\b|\bmeeting\b|\bschedule\b|\bfree\b|\bavailable\b|\bcatch up\b|\bsync\b|\bchat\b|\binterview\b|\?)/i.test(txt);
+    }
+
+    /* ---------- optional always-on agent feed + cart tweak + native Web Push ---------- */
     function checkAgentUrl(raw) {
       let u;
       try { u = new URL(String(raw || '').trim()); } catch (_) { return { ok: false, reason: 'Not a valid link' }; }
@@ -4537,7 +4879,7 @@
       const c = checkAgentUrl(raw);
       if (!c.ok) return c.reason;
       if (!c.key || c.key.length < 16) return 'Link is missing #key=… (copy the full pairing link the agent prints)';
-      state.agent = { url: c.origin, key: c.key, feed: null, fetchedAt: 0, error: '' };
+      state.agent = { url: c.origin, key: c.key, feed: null, fetchedAt: 0, error: '', pushOn: false };
       saveAgent();
       refreshAgentFeed(true);
       return '';
@@ -4590,6 +4932,88 @@
       }).then(function (r) { return r.ok; }).catch(function () { return false; });
     }
 
+    async function requestAgentTweak(instruction) {
+      const c = checkAgentUrl(state.agent.url);
+      if (!c.ok || !state.agent.key) return { ok: false, error: 'Agent not paired' };
+      try {
+        const res = await fetch(c.origin + '/feed/tweak', {
+          method: 'POST', mode: 'cors', credentials: 'omit', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer',
+          headers: { Authorization: 'Bearer ' + state.agent.key, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ instruction: String(instruction || '').slice(0, 240) })
+        });
+        const body = await res.json().catch(function () { return {}; });
+        if (!res.ok) return { ok: false, error: body.error || ('HTTP ' + res.status) };
+        if (body.feed && Array.isArray(body.feed.items)) {
+          state.agent.feed = { generatedAt: String(body.feed.generatedAt || ''), items: normalizeAgentItems(body.feed.items) };
+          state.agent.fetchedAt = Date.now();
+          saveAgent();
+        }
+        return { ok: true, reply: cleanStr(body.reply, 'Cart updated') };
+      } catch (err) {
+        return { ok: false, error: err && err.message ? err.message : 'Agent unreachable' };
+      }
+    }
+
+    function b64UrlToBytes(b64) {
+      const pad = '='.repeat((4 - (b64.length % 4)) % 4);
+      const raw = window.atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+      const out = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+      return out;
+    }
+
+    async function toggleWebPush() {
+      const c = checkAgentUrl(state.agent.url);
+      if (!c.ok || !state.agent.key) { showSnackbar('Pair your agent first'); return; }
+      if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+        showSnackbar('iPhone alerts need this app opened from your Home Screen (iOS 16.4+)');
+        return;
+      }
+      try {
+        const reg = await navigator.serviceWorker.register('./sw.js');
+        await navigator.serviceWorker.ready;
+        const existing = await reg.pushManager.getSubscription();
+        if (state.agent.pushOn && existing) {
+          await fetch(c.origin + '/push/subscribe', {
+            method: 'DELETE', mode: 'cors', credentials: 'omit',
+            headers: { Authorization: 'Bearer ' + state.agent.key, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ endpoint: existing.endpoint })
+          }).catch(function () { /* best effort */ });
+          await existing.unsubscribe();
+          state.agent.pushOn = false;
+          saveAgent();
+          showSnackbar('iPhone alerts turned off');
+          render();
+          return;
+        }
+        const perm = await Notification.requestPermission();
+        if (perm !== 'granted') { showSnackbar('Notification permission not granted'); return; }
+        const keyRes = await fetch(c.origin + '/push/vapid-key', {
+          method: 'GET', mode: 'cors', credentials: 'omit',
+          headers: { Authorization: 'Bearer ' + state.agent.key, Accept: 'application/json' }
+        });
+        if (!keyRes.ok) throw new Error('Push not enabled on agent');
+        const keyBody = await keyRes.json();
+        if (!keyBody.publicKey) throw new Error('Missing VAPID key');
+        const sub = existing || await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: b64UrlToBytes(String(keyBody.publicKey))
+        });
+        const subRes = await fetch(c.origin + '/push/subscribe', {
+          method: 'POST', mode: 'cors', credentials: 'omit',
+          headers: { Authorization: 'Bearer ' + state.agent.key, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ subscription: sub.toJSON() })
+        });
+        if (!subRes.ok) throw new Error('Could not register alert subscription');
+        state.agent.pushOn = true;
+        saveAgent();
+        showSnackbar('iPhone alerts enabled — no Telegram needed');
+        render();
+      } catch (err) {
+        showSnackbar(err && err.message ? err.message : 'Alerts setup failed');
+      }
+    }
+
     function normalizeAgentItems(items) {
       if (!Array.isArray(items)) return [];
       return items.slice(0, 10).map(function (it, i) {
@@ -4604,6 +5028,7 @@
           store: AGENT_STORE_MAP[String(it.store || '')] || '',
           title: cleanStr(it.title, 'Ready for you').slice(0, 120),
           detail: cleanStr(it.detail, '').slice(0, 200),
+          comparison: cleanStr(it.comparison, '').slice(0, 160),
           lines: (Array.isArray(it.items) ? it.items : []).slice(0, 20).map(function (x) { return cleanStr(x, '').slice(0, 80); }).filter(Boolean),
           score: Number.isFinite(Number(it.score)) ? Math.min(100, Math.max(0, Number(it.score))) : 80,
           expiresAt: Date.parse(it.expiresAt) || 0,
@@ -4611,6 +5036,139 @@
           actions: actions
         };
       }).filter(Boolean);
+    }
+
+    /* ---------- 2-second Quick Bar (local instant staging + agent cart tweak) ---------- */
+    function resolveSavedPlace(query) {
+      const q = String(query || '').trim().toLowerCase();
+      const places = state.habits.places || {};
+      const keys = Object.keys(places);
+      for (let i = 0; i < keys.length; i++) {
+        if (keys[i].toLowerCase() === q && places[keys[i]] && places[keys[i]].address) {
+          return { name: keys[i], address: places[keys[i]].address };
+        }
+      }
+      return { name: query.trim(), address: query.trim() };
+    }
+
+    function findShortcutByName(type, nameQuery) {
+      const q = String(nameQuery || '').trim().toLowerCase();
+      return (state.habits.shortcuts || []).find(function (sc) {
+        return sc.type === type && String(sc.name || '').trim().toLowerCase() === q;
+      }) || null;
+    }
+
+    async function handleQuickBar(raw) {
+      const text = String(raw || '').trim();
+      if (!text) return;
+      state.nowUi.quickDraft = '';
+
+      // 1. Instant ride staging: "uber to airport", "cab to work", "rapido to indiranagar"
+      const rideM = text.match(/^(?:uber|cab|ride|rapido|auto)\s+(?:to\s+)?(.+)$/i);
+      if (rideM && rideM[1].trim().length >= 2) {
+        const dest = resolveSavedPlace(rideM[1]);
+        ensureGeocoded(dest.address);
+        const rain = rainAt(dest.address, Date.now());
+        state.nowUi.quickCard = {
+          key: 'quick:ride:' + Date.now(),
+          kind: 'ride',
+          icon: 'car',
+          score: 101,
+          title: 'Ride to ' + dest.name,
+          why: dest.address + (rain ? (' · Rain likely (' + rain.prob + '%)') : ''),
+          actions: rideActions(dest.address, dest.name, Boolean(rain))
+        };
+        render();
+        return;
+      }
+
+      // 2. Instant grocery/food staging: "zepto milk, paneer", "blinkit eggs, bread", "swiggy biryani"
+      const storeM = text.match(/^(zepto|blinkit|instamart|bigbasket|swiggy|zomato)\s+(.+)$/i);
+      if (storeM) {
+        const storeId = storeM[1].toLowerCase();
+        const store = STORE_LINKS[storeId];
+        const parts = storeM[2].split(/[,&]|\band\b/i).map(function (s) { return s.trim(); }).filter(Boolean).slice(0, 8);
+        if (store && parts.length) {
+          state.nowUi.quickCard = {
+            key: 'quick:store:' + Date.now(),
+            kind: storeId === 'swiggy' || storeId === 'zomato' ? 'food' : 'grocery',
+            icon: storeId === 'swiggy' || storeId === 'zomato' ? 'food' : 'cart',
+            score: 101,
+            title: store.label + ': ' + parts.join(', '),
+            why: '1-tap search · list copied when you open ' + store.label,
+            lines: parts,
+            actions: [{ k: storeId + ':open', label: 'Open ' + store.label, href: store.home, primary: true, kind: 'grocery', copy: parts.join(', ') }]
+              .concat(parts.slice(0, 3).map(function (item) {
+                return { k: storeId + ':q:' + item.toLowerCase(), label: item, href: store.search + encodeURIComponent(item), kind: 'grocery' };
+              }))
+          };
+          render();
+          return;
+        }
+      }
+
+      // 3. Instant WhatsApp / Telegram message draft: "whatsapp mom reaching in 10"
+      const msgM = text.match(/^(whatsapp|wa|telegram|tg)\s+(\S+)(?:\s+(.+))?$/i);
+      if (msgM) {
+        const isWa = /^w/i.test(msgM[1]);
+        const target = msgM[2];
+        const body = (msgM[3] || '').trim();
+        const sc = findShortcutByName(isWa ? 'whatsapp' : 'telegram', target);
+        const destVal = sc ? sc.value : target;
+        const labelName = sc ? sc.name : target;
+        const href = isWa
+          ? ('https://wa.me/' + digitsOnly(destVal) + (body ? '?text=' + encodeURIComponent(body) : ''))
+          : ('https://t.me/' + encodeURIComponent(destVal.replace(/^@/, '')) + (body ? '?text=' + encodeURIComponent(body) : ''));
+        if ((!isWa || digitsOnly(destVal).length >= 8) && validateAllowedHttpsUrl(href).ok) {
+          state.nowUi.quickCard = {
+            key: 'quick:msg:' + Date.now(),
+            kind: 'learned',
+            icon: 'send',
+            score: 101,
+            title: (isWa ? 'WhatsApp ' : 'Telegram ') + labelName,
+            why: body ? ('Draft: "' + body + '" · tap to send yourself') : 'Tap to open chat',
+            actions: [{ k: (isWa ? 'wa:' : 'tg:') + destVal.toLowerCase(), label: 'Open & Send', href: href, primary: true, kind: 'message' }]
+          };
+          render();
+          return;
+        }
+      }
+
+      // 4. Paired agent cart tweak: "drop eggs, add paneer", "switch to instamart"
+      if (state.agent.url && state.agent.key &&
+          /(drop|remove|add|swap|replace|switch|cheaper|cart|zepto|instamart|blinkit|swiggy|qty|quantity|order|grocer)/i.test(text)) {
+        state.nowUi.tweaking = true;
+        render();
+        const res = await requestAgentTweak(text);
+        state.nowUi.tweaking = false;
+        showSnackbar(res.ok ? res.reply : ('Tweak failed: ' + res.error));
+        render();
+        return;
+      }
+
+      // 5. Fallback: treat as an Ask query (calendar / mail)
+      state.tab = 'ask';
+      render();
+      submitAsk(text);
+    }
+
+    function startQuickVoice() {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) { showSnackbar('Voice input not supported in this browser'); return; }
+      const r = new SR();
+      r.lang = navigator.language || 'en-IN';
+      r.interimResults = false;
+      state.nowUi.listening = true;
+      render();
+      r.onresult = function (e) {
+        const t = e.results && e.results[0] && e.results[0][0] ? e.results[0][0].transcript : '';
+        state.nowUi.listening = false;
+        if (t) handleQuickBar(t);
+        else render();
+      };
+      r.onerror = function () { state.nowUi.listening = false; render(); };
+      r.onend = function () { if (state.nowUi.listening) { state.nowUi.listening = false; render(); } };
+      try { r.start(); } catch (_) { state.nowUi.listening = false; render(); }
     }
 
     /* ---------- learning from taps ---------- */
@@ -4654,10 +5212,13 @@
       const cards = [];
       const snap = state.snapshot;
       const H = state.habits;
-      const travelMs = (H.travelMin || 30) * 60000;
+      const baseTravelMin = H.travelMin || 30;
       const add = function (c) { cards.push(c); };
 
-      // 1. Calendar: join now / leave now
+      // 0. Instant pinned quick-bar result
+      if (state.nowUi.quickCard) add(state.nowUi.quickCard);
+
+      // 1. Calendar: join now / weather-aware leave now
       if (snap) {
         snap.calendar.events.forEach(function (ev) {
           if (ev.allDay) return;
@@ -4673,17 +5234,20 @@
               why: 'Calendar · ' + formatTime(ev.start) + ' – ' + formatTime(ev.end),
               actions: [{ k: 'meet', label: 'Join Meet', href: ev.meetUrl.href, primary: true, learn: false }]
             });
-          } else if (isPhysicalLocation(ev.location) && mins > 0 && mins <= 180) {
-            const leaveAt = start - travelMs - 5 * 60000;
+          } else if (isPhysicalLocation(ev.location) && mins > 0 && mins <= 210) {
+            ensureGeocoded(ev.location);
+            const rain = rainAt(ev.location, start);
+            const effectiveTravel = baseTravelMin + (rain ? 15 : 0);
+            const leaveAt = start - (effectiveTravel + 5) * 60000;
             const leaveIn = Math.round((leaveAt - nowMs) / 60000);
             if (leaveIn <= 75) {
-              ensureGeocoded(ev.location);
               add({
                 key: 'leave:' + ev.id, kind: 'ride', icon: 'car',
-                score: leaveIn <= 15 ? 95 : 80,
+                score: leaveIn <= 15 ? 96 : 82,
                 title: leaveIn <= 0 ? 'Leave now for ' + ev.title : 'Leave by ' + clockLabel(leaveAt) + ' for ' + ev.title,
-                why: ev.location + ' · starts ' + formatTime(ev.start) + ' · ~' + H.travelMin + ' min travel',
-                actions: rideActions(ev.location, ev.title)
+                why: ev.location + ' · starts ' + formatTime(ev.start) + ' · ~' + effectiveTravel + 'm travel',
+                note: rain ? ('Rain likely (' + rain.prob + '%) · +15m buffer · Cab recommended') : '',
+                actions: rideActions(ev.location, ev.title, Boolean(rain))
               });
             }
           } else if (mins > 0 && mins <= 90) {
@@ -4696,19 +5260,71 @@
           }
         });
 
-        // 2. Mail that needs you
+        // 2. Mail: Security + Smart Cross-Signal Human Replies (with free calendar slots)
+        const freeSlot = findNextFreeSlot(nowMs);
         snap.gmail.watchlist.forEach(function (w) {
           if (state.triaged[w.id]) return;
           const link = w.url && !w.url.blocked ? [{ k: 'mail', label: 'Open in Gmail', href: w.url.href, primary: true, learn: false }] : [];
           if (w.category === 'Security' && w.priority === 'high') {
-            add({ key: 'sec:' + w.id, kind: 'alert', icon: 'shield', score: 88, title: 'Check: ' + w.subject, why: 'Security · ' + senderName(w.from) + ' · ' + formatRelativeAge(w.receivedAt), actions: link, triage: w.id });
+            add({ key: 'sec:' + w.id, kind: 'alert', icon: 'shield', score: 90, title: 'Check: ' + w.subject, why: 'Security · ' + senderName(w.from) + ' · ' + formatRelativeAge(w.receivedAt), actions: link, triage: w.id });
+          } else if (isHumanMeetingMail(w) && freeSlot) {
+            const firstName = senderName(w.from).split(/\s+/)[0] || 'there';
+            const draft = 'Hey ' + firstName + ', I\'m free ' + freeSlot + ' — does that work?';
+            add({
+              key: 'reply:' + w.id, kind: 'mail', icon: 'mail', score: w.priority === 'high' ? 78 : 66,
+              title: 'Reply to ' + senderName(w.from) + ': ' + w.subject,
+              why: 'Calendar + Gmail · You\'re free ' + freeSlot,
+              note: 'Suggested reply: "' + draft + '"',
+              actions: [{ k: 'copyreply:' + w.id, label: 'Copy reply & open Gmail', href: link[0] ? link[0].href : 'https://mail.google.com/', primary: true, learn: false, copy: draft }],
+              triage: w.id
+            });
           } else if (w.actionNeeded) {
             add({ key: 'reply:' + w.id, kind: 'mail', icon: 'mail', score: w.priority === 'high' ? 70 : 58, title: w.subject, why: 'Needs you · ' + senderName(w.from) + ' · ' + formatRelativeAge(w.receivedAt), actions: link, triage: w.id });
           }
         });
       }
 
-      // 3. Agent feed (pre-filled carts etc.)
+      // 3. Life signals from Gmail: Trips, Parcels, Bills due
+      (state.life.trips || []).forEach(function (tr) {
+        if (nowMs - tr.ts > 5 * 86400000) return;
+        const dest = tr.isTrain ? 'Railway Station' : 'Airport';
+        add({
+          key: 'trip:' + tr.id, kind: 'ride', icon: 'plane', score: 87,
+          title: tr.title,
+          why: tr.issuer + ' · ' + tr.subject,
+          actions: [
+            { k: 'trip:mail:' + tr.id, label: 'Open ticket', href: tr.url, primary: true, learn: false },
+            { k: 'uber:' + dest.toLowerCase(), label: 'Uber → ' + dest, href: uberLink(dest, dest), kind: 'ride' }
+          ]
+        });
+      });
+
+      (state.life.parcels || []).forEach(function (pa) {
+        if (nowMs - pa.ts > 3 * 86400000) return;
+        add({
+          key: 'parcel:' + pa.id, kind: 'info', icon: 'box', score: pa.urgent ? 83 : 62,
+          title: pa.title,
+          why: pa.subject + ' · ' + formatRelativeAge(new Date(pa.ts).toISOString()),
+          actions: [{ k: 'parcel:' + pa.id, label: 'Track in Gmail', href: pa.url, primary: true, learn: false }]
+        });
+      });
+
+      (state.life.bills || []).forEach(function (b) {
+        const daysLeft = b.dueMs ? Math.ceil((b.dueMs - nowMs) / 86400000) : null;
+        if (daysLeft !== null && (daysLeft > 6 || daysLeft < -3)) return;
+        if (daysLeft === null && nowMs - b.ts > 5 * 86400000) return;
+        const dueTxt = daysLeft === null ? 'recently received'
+          : (daysLeft < 0 ? 'overdue by ' + Math.abs(daysLeft) + 'd' : (daysLeft === 0 ? 'due today' : 'due in ' + daysLeft + 'd'));
+        add({
+          key: 'bill:' + b.id, kind: daysLeft !== null && daysLeft <= 2 ? 'alert' : 'mail', icon: 'bill',
+          score: daysLeft !== null && daysLeft <= 2 ? 89 : 71,
+          title: b.issuer + ' bill' + (b.amount ? ' · ' + b.amount : '') + ' (' + dueTxt + ')',
+          why: b.subject,
+          actions: [{ k: 'bill:' + b.id, label: 'Open bill in Gmail', href: b.url, primary: true, learn: false }]
+        });
+      });
+
+      // 4. Agent feed (pre-filled carts with price comparison + inline tweak!)
       const agentStores = {};
       if (state.agent.feed) {
         state.agent.feed.items.forEach(function (it) {
@@ -4719,21 +5335,23 @@
             kind: it.kind === 'cart' ? 'cart' : 'agent', icon: 'cart', score: it.score,
             title: it.title,
             why: [it.detail, it.createdAt ? 'prepared ' + formatRelativeAge(new Date(it.createdAt).toISOString()) : ''].filter(Boolean).join(' · '),
+            note: it.comparison || '',
             lines: it.lines,
+            canTweak: Boolean(state.agent.url && state.agent.key),
             actions: it.actions.map(function (a, i) { return { k: (it.store || 'agent') + ':open', label: a.label, href: a.href, primary: i === 0, kind: 'grocery' }; })
           });
         });
       }
 
-      // 4. Groceries due (from your Zepto / Blinkit / Instamart receipts)
-      ['zepto', 'blinkit', 'instamart'].forEach(function (src) {
+      // 5. Groceries due (from Zepto / Blinkit / Instamart / BigBasket receipts + item-level learning!)
+      ['zepto', 'blinkit', 'instamart', 'bigbasket'].forEach(function (src) {
         if (agentStores[src]) return;
         const st = orderStats(src, nowMs);
         if (!st || st.count < 2 || !st.every) return;
         const ratio = st.daysSince / st.every;
         if (ratio < 0.85 || st.daysSince < 1) return;
         const store = STORE_LINKS[src];
-        const staples = H.staples.split(/[,\n]/).map(function (s) { return s.trim(); }).filter(Boolean).slice(0, 12);
+        const staples = mergedStaplesForStore(src);
         add({
           key: 'grocery:' + src, kind: 'grocery', icon: 'cart',
           score: Math.min(86, 55 + Math.round((ratio - 0.85) * 40)),
@@ -4745,22 +5363,31 @@
         });
       });
 
-      // 5. Food around your usual times (Swiggy receipts)
-      const food = orderStats('swiggy', nowMs);
-      if (food && food.count >= 3 && food.daysSince > 0.25) {
+      // 6. Food around your usual times (Swiggy / Zomato receipts + learned favorites!)
+      ['swiggy', 'zomato'].forEach(function (src) {
+        const food = orderStats(src, nowMs);
+        if (!food || food.count < 3 || food.daysSince <= 0.25) return;
         const aff = timeAffinity(food.times, nowMs);
-        if (aff.hits >= 2) {
-          add({
-            key: 'food:swiggy', kind: 'food', icon: 'food',
-            score: Math.min(78, 45 + aff.hits * 6),
-            title: 'Order food? You usually do around ' + hourLabel(hourOf(nowMs)),
-            why: aff.hits + ' Swiggy orders near this time recently',
-            actions: [{ k: 'swiggy:open', label: 'Open Swiggy', href: STORE_LINKS.swiggy.home, primary: true, kind: 'food' }]
-          });
-        }
-      }
+        if (aff.hits < 2) return;
+        const store = STORE_LINKS[src];
+        const favs = Object.keys(state.orders.restaurants || {}).map(function (k) { return state.orders.restaurants[k]; })
+          .filter(function (r) { return r && r.store === src; })
+          .sort(function (a, b) { return b.count - a.count; })
+          .slice(0, 3);
+        add({
+          key: 'food:' + src, kind: 'food', icon: 'food',
+          score: Math.min(78, 45 + aff.hits * 6),
+          title: 'Order food? You usually do around ' + hourLabel(hourOf(nowMs)),
+          why: aff.hits + ' ' + store.label + ' orders near this time recently',
+          lines: favs.map(function (f) { return f.name + ' (' + f.count + '×)'; }),
+          actions: [{ k: src + ':open', label: 'Open ' + store.label, href: store.home, primary: true, kind: 'food' }]
+            .concat(src === 'swiggy' ? favs.slice(0, 2).map(function (f) {
+              return { k: 'swiggy:q:' + f.name.toLowerCase(), label: f.name, href: store.search + encodeURIComponent(f.name), kind: 'food' };
+            }) : [])
+        });
+      });
 
-      // 6. Ride around your usual times (Uber / Rapido receipts)
+      // 7. Ride around your usual times (Uber / Rapido receipts)
       const rideTimes = [];
       ['uber', 'rapido'].forEach(function (s) { const st = orderStats(s, nowMs); if (st) Array.prototype.push.apply(rideTimes, st.times); });
       if (rideTimes.length >= 3) {
@@ -4781,7 +5408,7 @@
         }
       }
 
-      // 7. Learned: anything you tap at roughly this time on similar days
+      // 8. Learned: anything you tap at roughly this time on similar days
       const seenKeys = {};
       cards.forEach(function (c) { (c.actions || []).forEach(function (a) { seenKeys[a.k] = true; }); });
       Object.keys(H.catalog).forEach(function (k) {
@@ -4801,11 +5428,10 @@
         });
       });
 
-      // Habit boost for context cards you usually act on; drop dismissed ones.
       return cards.filter(function (c) {
         return !(H.dismiss[c.key] && H.dismiss[c.key] > nowMs);
       }).map(function (c) {
-        if (c.kind !== 'learned' && c.actions && c.actions.length) {
+        if (c.kind !== 'learned' && c.score <= 100 && c.actions && c.actions.length) {
           const boost = c.actions.reduce(function (m, a) { return Math.max(m, timeAffinity(tapTimes(a.k), nowMs).score); }, 0);
           c.score = Math.min(c.kind === 'meeting' ? 100 : 98, c.score + Math.round(Math.min(boost, 2) * 5));
         }
@@ -4845,7 +5471,7 @@
       link.textContent = a.label;
       link.addEventListener('click', function () {
         if (a.copy && navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(a.copy).then(function () { showSnackbar('Copied: ' + a.copy.slice(0, 40)); }).catch(function () { /* ignore */ });
+          navigator.clipboard.writeText(a.copy).then(function () { showSnackbar('Copied: ' + a.copy.slice(0, 50)); }).catch(function () { /* ignore */ });
         }
         recordTap(a, card ? card.title : '');
       });
@@ -4867,6 +5493,11 @@
       close.setAttribute('aria-label', 'Not now');
       close.appendChild(makeIcon('close', true));
       close.addEventListener('click', function () {
+        if (state.nowUi.quickCard && state.nowUi.quickCard.key === c.key) {
+          state.nowUi.quickCard = null;
+          render();
+          return;
+        }
         if (c.triage) toggleTriaged(c.triage);
         dismissCard(c.key, 3);
         showSnackbar('Hidden for 3 hours');
@@ -4874,18 +5505,69 @@
       });
       top.appendChild(close);
       card.appendChild(top);
+      if (c.note) {
+        card.appendChild(el('p', 'now-note', c.note));
+      }
       if (c.lines && c.lines.length) {
         const ul = el('ul', 'now-lines');
         c.lines.slice(0, 10).forEach(function (l) { ul.appendChild(el('li', '', l)); });
         if (c.lines.length > 10) ul.appendChild(el('li', 'muted', '+' + (c.lines.length - 10) + ' more'));
         card.appendChild(ul);
       }
-      if (c.actions && c.actions.length) {
+      if ((c.actions && c.actions.length) || c.canTweak) {
         const row = el('div', 'btn-row');
-        c.actions.forEach(function (a) { row.appendChild(buildActionButton(a, c)); });
+        (c.actions || []).forEach(function (a) { row.appendChild(buildActionButton(a, c)); });
+        if (c.canTweak) {
+          const tw = el('button', 'm3-btn m3-btn-outlined m3-btn-sm', 'Tweak');
+          tw.type = 'button';
+          tw.addEventListener('click', function () {
+            const inp = document.getElementById('now-quick-input');
+            if (inp) {
+              inp.placeholder = 'e.g. drop eggs, add paneer, switch to instamart';
+              inp.focus();
+              inp.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+          });
+          row.appendChild(tw);
+        }
         card.appendChild(row);
       }
       return card;
+    }
+
+    function buildQuickBar() {
+      const form = el('form', 'now-quick');
+      const inp = el('input', 'now-quick-input');
+      inp.id = 'now-quick-input';
+      inp.type = 'text';
+      inp.autocomplete = 'off';
+      inp.maxLength = 200;
+      inp.value = state.nowUi.quickDraft || '';
+      inp.disabled = Boolean(state.nowUi.tweaking);
+      inp.placeholder = state.nowUi.tweaking
+        ? 'Updating cart…'
+        : (state.agent.url ? 'Tweak cart or act… "drop eggs, add paneer" / "uber to work"' : 'Quick action… "uber to work" / "zepto milk, paneer"');
+      inp.addEventListener('input', function () { state.nowUi.quickDraft = inp.value; });
+      const go = el('button', 'now-quick-btn');
+      go.type = 'submit';
+      go.setAttribute('aria-label', 'Go');
+      go.disabled = Boolean(state.nowUi.tweaking);
+      go.appendChild(makeIcon('send', true));
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (inp.value.trim()) handleQuickBar(inp.value);
+      });
+      form.appendChild(inp);
+      if (voiceSupported()) {
+        const mic = el('button', 'now-quick-btn' + (state.nowUi.listening ? ' active' : ''));
+        mic.type = 'button';
+        mic.setAttribute('aria-label', 'Voice quick action');
+        mic.appendChild(makeIcon('mic', true));
+        mic.addEventListener('click', startQuickVoice);
+        form.appendChild(mic);
+      }
+      form.appendChild(go);
+      return form;
     }
 
     function renderNowTab(main) {
@@ -4898,15 +5580,17 @@
       hello.appendChild(el('p', 'now-sub', nowHeadline(cards)));
       main.appendChild(hello);
 
+      main.appendChild(buildQuickBar());
+
       if (cards.length) {
         const stack = el('div', 'stack');
-        cards.slice(0, 8).forEach(function (c, i) { stack.appendChild(buildNowCard(c, i === 0)); });
+        cards.slice(0, 10).forEach(function (c, i) { stack.appendChild(buildNowCard(c, i === 0)); });
         main.appendChild(stack);
       } else {
         const empty = el('div', 'm3-card-tonal');
         const auth = loadAuth();
         empty.appendChild(el('p', 'banner-title', auth && auth.connected ? 'Nothing urgent. I\'ll surface things as your day unfolds.' : 'Connect Google so I can see your day'));
-        empty.appendChild(el('p', 'small-note', 'I learn from your calendar, order receipts (Zepto, Blinkit, Swiggy, Uber, Rapido) and what you tap here. The more you use the shortcuts below, the earlier they show up on their own.'));
+        empty.appendChild(el('p', 'small-note', 'I learn from your calendar, order receipts (Zepto, Blinkit, Swiggy, Zomato, Uber, Rapido), bills, parcels, flights and what you tap here. Everything stays on this phone.'));
         if (!(auth && auth.connected)) empty.appendChild(buildConnectButton('Connect Google (read-only)'));
         main.appendChild(empty);
       }
@@ -5024,7 +5708,7 @@
         const n = Number(travel.value);
         if (Number.isFinite(n)) { state.habits.travelMin = Math.min(120, Math.max(5, Math.round(n))); saveHabits(); }
       });
-      box.appendChild(el('p', 'small-note', 'Usual travel time to meetings (minutes) — used for "Leave by".'));
+      box.appendChild(el('p', 'small-note', 'Usual travel time to meetings (minutes) — auto-adds +15m when rain is forecast.'));
       box.appendChild(travel);
 
       // Staples
@@ -5036,49 +5720,67 @@
       staples.value = state.habits.staples;
       staples.addEventListener('change', function () { state.habits.staples = staples.value.slice(0, 600); saveHabits(); showSnackbar('Staples saved'); });
       box.appendChild(staples);
+      const learnedCount = Object.keys(state.orders.learnedItems || {}).length;
+      if (learnedCount) {
+        const topLearned = mergedStaplesForStore('').slice(0, 6).join(', ');
+        box.appendChild(el('p', 'small-note', 'Auto-learned from receipts (' + learnedCount + '): ' + topLearned));
+      }
 
-      // Order history status
+      // Order history + life signals status
       const counts = {};
       state.orders.events.forEach(function (e) { counts[e.s] = (counts[e.s] || 0) + 1; });
       const summary = ORDER_SOURCES.filter(function (s) { return counts[s.id]; }).map(function (s) { return s.label + ' ' + counts[s.id]; }).join(' · ');
-      box.appendChild(el('p', 'banner-title', 'Order history (from Gmail receipts)'));
+      const lifeCounts = [
+        state.life.bills.length ? state.life.bills.length + ' bill' + (state.life.bills.length === 1 ? '' : 's') : '',
+        state.life.parcels.length ? state.life.parcels.length + ' parcel' + (state.life.parcels.length === 1 ? '' : 's') : '',
+        state.life.trips.length ? state.life.trips.length + ' trip' + (state.life.trips.length === 1 ? '' : 's') : ''
+      ].filter(Boolean).join(' · ');
+      box.appendChild(el('p', 'banner-title', 'Inbox intelligence (on-device, read-only)'));
       box.appendChild(el('p', 'small-note', state.orders.fetchedAt
-        ? (summary || 'No receipts recognised yet') + ' · checked ' + formatRelativeAge(new Date(state.orders.fetchedAt).toISOString())
-        : 'Not scanned yet — happens automatically after Google sync.'));
+        ? ((summary || 'No receipts recognised yet') + (lifeCounts ? ' · ' + lifeCounts : '') + ' · checked ' + formatRelativeAge(new Date(state.orders.fetchedAt).toISOString()))
+        : 'Not scanned yet — runs automatically after Google sync.'));
       if (state.orders.status) box.appendChild(el('p', 'small-note', state.orders.status));
-      const rescan = el('button', 'm3-btn m3-btn-tonal m3-btn-sm', ordersInFlight ? 'Scanning…' : 'Rescan receipts');
+      const rescan = el('button', 'm3-btn m3-btn-tonal m3-btn-sm', (ordersInFlight || lifeInFlight) ? 'Scanning…' : 'Rescan receipts & bills');
       rescan.type = 'button';
-      rescan.disabled = Boolean(ordersInFlight) || !tokenValid(loadAuth());
-      rescan.addEventListener('click', function () { refreshOrderHistory(true); render(); });
+      rescan.disabled = Boolean(ordersInFlight || lifeInFlight) || !tokenValid(loadAuth());
+      rescan.addEventListener('click', function () {
+        refreshOrderHistory(true);
+        refreshLifeSignals(true);
+        render();
+      });
       box.appendChild(rescan);
 
-      // Agent pairing
-      box.appendChild(el('p', 'banner-title', 'Pre-filled carts (optional agent)'));
+      // Agent pairing + Native iPhone Alerts (Web Push)
+      box.appendChild(el('p', 'banner-title', 'Pre-filled carts & iPhone alerts (optional agent)'));
       if (state.agent.url) {
         const items = state.agent.feed ? state.agent.feed.items.length : 0;
         box.appendChild(el('p', 'small-note', 'Paired with ' + state.agent.url.replace(/^https:\/\//, '') + ' · ' +
           (state.agent.error ? state.agent.error : (state.agent.fetchedAt ? items + ' item' + (items === 1 ? '' : 's') + ' · ' + formatRelativeAge(new Date(state.agent.fetchedAt).toISOString()) : 'connecting…'))));
         const row = el('div', 'btn-row');
-        const prep = el('button', 'm3-btn m3-btn-tonal m3-btn-sm', 'Prepare cart now');
+        const prep = el('button', 'm3-btn m3-btn-tonal m3-btn-sm', 'Compare & fill cart');
         prep.type = 'button';
         prep.addEventListener('click', function () {
           requestAgentPrepare().then(function (ok) {
-            showSnackbar(ok ? 'Agent is filling your cart — it shows up here in a minute' : 'Agent not reachable');
+            showSnackbar(ok ? 'Agent is comparing prices & filling your cart' : 'Agent not reachable');
             if (ok) setTimeout(function () { refreshAgentFeed(true); }, 45000);
           });
         });
+        const pushBtn = el('button', 'm3-btn m3-btn-sm ' + (state.agent.pushOn ? 'm3-btn-filled' : 'm3-btn-tonal'), state.agent.pushOn ? 'iPhone Alerts: On' : 'Enable iPhone Alerts');
+        pushBtn.type = 'button';
+        pushBtn.addEventListener('click', toggleWebPush);
         const unpair = el('button', 'm3-btn m3-btn-outlined m3-btn-sm', 'Unpair');
         unpair.type = 'button';
         unpair.addEventListener('click', function () {
-          state.agent = { url: '', key: '', feed: null, fetchedAt: 0, error: '' };
+          state.agent = { url: '', key: '', feed: null, fetchedAt: 0, error: '', pushOn: false };
           safeRemoveLS(STORAGE_KEYS.agent);
           render();
         });
         row.appendChild(prep);
+        row.appendChild(pushBtn);
         row.appendChild(unpair);
         box.appendChild(row);
       } else {
-        box.appendChild(el('p', 'small-note', 'Your Mac or free cloud VM runs brief-agent, which fills your Zepto/Swiggy cart before you need it — you only pay. Paste the pairing link it prints (https://…ts.net/feed#key=…).'));
+        box.appendChild(el('p', 'small-note', 'Your Mac or free cloud VM runs brief-agent: compares Zepto/Instamart/Blinkit prices, fills your cart before you need it, and sends native iPhone notifications (zero Telegram). Paste its pairing link below.'));
         const inp = el('input', 'text-input');
         inp.placeholder = 'https://your-agent.ts.net/feed#key=…';
         inp.autocomplete = 'off';
@@ -5107,7 +5809,7 @@
         render();
       });
       box.appendChild(reset);
-      box.appendChild(el('p', 'small-note', 'Learned on this phone only: ' + state.habits.taps.length + ' taps. Nothing here can pay, order, book or send — every button just opens the app with things ready.'));
+      box.appendChild(el('p', 'small-note', 'Learned on this phone only: ' + state.habits.taps.length + ' taps. Zero ads, zero tracking — every button just opens the app with things ready.'));
       sec.appendChild(box);
       return sec;
     }
@@ -5291,9 +5993,14 @@
       state.habits = loadHabits();
       if (transport.allowStorage) {
         state.orders = loadOrders();
+        state.life = loadLife();
+        state.weather = loadWeatherCache();
         state.agent = loadAgent();
         const g = parseJsonSafe(safeReadLS(STORAGE_KEYS.geo));
         if (g && typeof g === 'object' && !Array.isArray(g)) state.geo = g;
+      }
+      if ('serviceWorker' in navigator && transport.status === 'verified') {
+        navigator.serviceWorker.register('./sw.js').catch(function () { /* optional */ });
       }
 
       // Restore triaged IDs
@@ -5367,7 +6074,10 @@
       } else if (oauthResult.kind === 'success') runSync();
       else if (oauthResult.kind === 'none') autoRefresh('launch');
       refreshAgentFeed(true);
-      if (oauthResult.kind === 'none') refreshOrderHistory(false);
+      if (oauthResult.kind === 'none') {
+        refreshOrderHistory(false);
+        refreshLifeSignals(false);
+      }
     }
 
     init();

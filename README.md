@@ -11,12 +11,14 @@ The first screen is a ranked list of things ready for one tap, computed on the p
 | Signal | What appears |
 |---|---|
 | Meeting with a Meet link in ≤30 min | **Join now** |
-| Event with a physical address in the next 3h | **Leave by 4:35** → Uber (destination pre-filled), Rapido (address copied), Apple Maps |
-| Zepto / Blinkit / Instamart receipts in Gmail (metadata only, last 120 days) | **Groceries likely due** when you're at ~85% of your usual reorder gap, with your staples as 1-tap searches |
-| Swiggy / Uber / Rapido receipt times | **Order food? / Ride time?** around the hours you usually do it |
-| Security alerts, mail that needs a reply | **Check / Open in Gmail** |
-| Anything you tap in the app | Learned per time-of-day and weekday/weekend; after 2–3 repeats it shows up by itself at that time (e.g. *WhatsApp Mom* every evening) |
-| Optional always-on [brief-agent](https://github.com/tikoosaksham/brief-agent) | **Your Zepto cart is ready · 9 items · ₹642 → Pay in Zepto** (the agent pre-fills the cart; you only pay) |
+| Event with a physical address in the next 3.5h + Open-Meteo rain check | **Leave by 4:35** (+15m buffer & Uber cab promoted if rain is forecast) → Uber (destination pre-filled), Rapido (address copied), Apple Maps |
+| Zepto / Blinkit / Instamart / BigBasket receipts in Gmail (last 120d) | **Groceries likely due** with **auto-learned items** from your receipts + 1-tap searches |
+| Swiggy / Zomato / Uber / Rapido receipt times | **Order food?** (with learned favorite restaurants) / **Ride time?** around your usual hours |
+| Bills, parcels & flights in Gmail (last 14d) | **HDFC bill · ₹18,400 (due in 2d)**, **Amazon parcel arriving today**, **Web check-in open · 6E-214 → Uber to Airport** |
+| Human emails asking to meet + synced Calendar | **Reply to Rahul — you're free 4:00–5:30 PM** with 1-tap **Copy reply & open Gmail** |
+| Anything you tap in the app | Learned per time-of-day and weekday/weekend; after 2–3 repeats it shows up by itself at that time |
+| 2-second Quick / Voice bar | Type or speak *"uber to work"*, *"zepto milk, paneer"*, *"whatsapp mom reaching in 10"*, or *"drop eggs, add paneer"* (tweaks your paired agent's real cart — zero chat thread) |
+| Optional always-on [brief-agent](https://github.com/tikoosaksham/brief-agent) | **Your Zepto cart is ready · ₹195 (saved ₹45 vs Instamart) → Pay in Zepto** + native iPhone Web Push notifications via `sw.js` (zero Telegram needed) |
 
 `×` hides a card for 3 hours. Shortcuts (WhatsApp/Telegram/Instagram chats, Uber to a place, Zepto/Blinkit/Instamart/Swiggy searches), Home/Work, travel time and staples live on the Now screen under **Teach me**. Everything learned stays in this phone's localStorage. No button can pay, order, book or send — each just opens the right app with things filled in.
 
