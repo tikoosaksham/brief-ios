@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="referrer" content="no-referrer">
   <meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; connect-src https://www.googleapis.com https://oauth2.googleapis.com; manifest-src 'self'; base-uri 'none'; form-action 'none';">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; connect-src https://www.googleapis.com https://oauth2.googleapis.com https://nominatim.openstreetmap.org https://*.ts.net https://*.trycloudflare.com; manifest-src 'self'; base-uri 'none'; form-action 'none';">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1020,7 +1020,7 @@
       max-width: 620px;
       margin: 0 auto;
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      grid-template-columns: repeat(5, 1fr);
       height: 76px;
       padding: 6px 8px 8px;
     }
@@ -1038,7 +1038,7 @@
     }
 
     .nav-pill {
-      width: 60px;
+      width: 56px;
       height: 32px;
       border-radius: var(--md-radius-full);
       display: inline-flex;
@@ -1229,6 +1229,30 @@
       overflow-wrap: anywhere;
     }
     .ask-answer-text { margin: 0; font-size: 1rem; line-height: 1.5; overflow-wrap: anywhere; }
+
+    /* Now screen */
+    .now-hello { display: flex; flex-direction: column; gap: 2px; padding: 4px 2px 0; }
+    .now-greet { margin: 0; font-size: 0.82rem; font-weight: 600; color: var(--md-on-surface-variant); }
+    .now-headline { margin: 0; font-size: 1.7rem; font-weight: 700; letter-spacing: -0.02em; }
+    .now-sub { margin: 0; font-size: 0.92rem; color: var(--md-on-surface-variant); overflow-wrap: anywhere; }
+    .now-card { background: var(--md-surface-low); border-radius: var(--md-radius-lg); padding: 14px 14px 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+    .now-card.now-hero { background: var(--md-primary-container); color: var(--md-on-primary-container); box-shadow: var(--md-shadow-1); }
+    .now-card.now-hero .now-why { color: inherit; opacity: 0.82; }
+    .now-card.now-alert:not(.now-hero) { background: var(--md-error-container); color: var(--md-on-error-container); }
+    .now-card.now-cart:not(.now-hero) { background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); }
+    .now-top { display: flex; gap: 12px; align-items: flex-start; }
+    .now-icon { width: 40px; height: 40px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--md-surface-lowest); color: var(--md-primary); flex-shrink: 0; }
+    .now-text { flex: 1; min-width: 0; }
+    .now-title { margin: 0; font-size: 1.02rem; font-weight: 650; line-height: 1.3; overflow-wrap: anywhere; }
+    .now-why { margin: 2px 0 0; font-size: 0.82rem; color: var(--md-on-surface-variant); overflow-wrap: anywhere; }
+    .now-dismiss { width: 32px; height: 32px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; opacity: 0.7; flex-shrink: 0; }
+    .now-lines { margin: 0; padding-left: 20px; font-size: 0.88rem; display: grid; gap: 2px; }
+    .now-shortcuts { display: flex; flex-wrap: wrap; gap: 8px; }
+    .now-sc { position: relative; display: inline-flex; }
+    .now-sc-btn { display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border-radius: var(--md-radius-full); background: var(--md-surface-container); color: var(--md-on-surface); text-decoration: none; font-size: 0.86rem; font-weight: 600; }
+    .now-sc-del { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%; background: var(--md-surface-highest); display: inline-flex; align-items: center; justify-content: center; }
+    .now-sc-del .icon-svg { width: 12px; height: 12px; }
+    select.text-input { appearance: none; -webkit-appearance: none; }
   </style>
 </head>
 <body>
@@ -1273,7 +1297,11 @@
       clientId: 'brief_ios.client_id.v1',
       auth: 'brief_ios.auth.v1',
       oauthState: 'brief_ios.oauth_state.v1',
-      silentAttempt: 'brief_ios.silent_attempt.v1'
+      silentAttempt: 'brief_ios.silent_attempt.v1',
+      habits: 'brief_ios.habits.v1',
+      orders: 'brief_ios.orders.v1',
+      agent: 'brief_ios.agent.v1',
+      geo: 'brief_ios.geo.v1'
     });
 
     const MAX_JSON_BYTES = 512 * 1024;
@@ -1306,14 +1334,26 @@
       Object.freeze({ host: 'docs.google.com', pathPrefix: '/', label: 'Google Docs' }),
       Object.freeze({ host: 'drive.google.com', pathPrefix: '/', label: 'Google Drive' }),
       Object.freeze({ host: 'myaccount.google.com', pathPrefix: '/', label: 'Google Account' }),
-      Object.freeze({ host: 'github.com', pathPrefix: '/', label: 'GitHub' })
+      Object.freeze({ host: 'github.com', pathPrefix: '/', label: 'GitHub' }),
+      /* 1-tap "ready" actions: each opens the app with things filled in. */
+      Object.freeze({ host: 'm.uber.com', pathPrefix: '/ul/', label: 'Uber' }),
+      Object.freeze({ host: 'www.rapido.bike', pathPrefix: '/', label: 'Rapido' }),
+      Object.freeze({ host: 'maps.apple.com', pathPrefix: '/', label: 'Apple Maps' }),
+      Object.freeze({ host: 'wa.me', pathPrefix: '/', label: 'WhatsApp' }),
+      Object.freeze({ host: 't.me', pathPrefix: '/', label: 'Telegram' }),
+      Object.freeze({ host: 'www.instagram.com', pathPrefix: '/', label: 'Instagram' }),
+      Object.freeze({ host: 'www.zeptonow.com', pathPrefix: '/', label: 'Zepto' }),
+      Object.freeze({ host: 'blinkit.com', pathPrefix: '/', label: 'Blinkit' }),
+      Object.freeze({ host: 'www.swiggy.com', pathPrefix: '/', label: 'Swiggy' })
     ]);
 
     /* The only endpoints fetch() may ever call (also pinned by CSP connect-src). */
     const API_HTTPS_RULES = Object.freeze([
       Object.freeze({ host: 'www.googleapis.com', pathPrefix: '/calendar/v3/', label: 'Calendar API (read-only)' }),
       Object.freeze({ host: 'www.googleapis.com', pathPrefix: '/gmail/v1/users/me/', label: 'Gmail API (read-only)' }),
-      Object.freeze({ host: 'oauth2.googleapis.com', pathPrefix: '/revoke', label: 'Token revoke' })
+      Object.freeze({ host: 'oauth2.googleapis.com', pathPrefix: '/revoke', label: 'Token revoke' }),
+      Object.freeze({ host: 'nominatim.openstreetmap.org', pathPrefix: '/search', label: 'Address lookup (OpenStreetMap)' })
+      /* Plus your paired agent's /feed on *.ts.net or *.trycloudflare.com (see checkAgentUrl). */
     ]);
 
     /* The only page the app may navigate to for sign-in. */
@@ -1387,7 +1427,12 @@
     const transport = checkRuntimeTransport();
 
     const state = {
-      tab: 'brief',
+      tab: 'now',
+      habits: null,
+      orders: { fetchedAt: 0, events: [], status: '' },
+      agent: { url: '', key: '', feed: null, fetchedAt: 0, error: '' },
+      geo: {},
+      nowUi: { adding: false },
       snapshot: null,
       triaged: {},
       prefs: { theme: 'system', hideInstallHint: false, speak: false },
@@ -1804,6 +1849,8 @@
       safeRemoveLS(STORAGE_KEYS.snapshot);
       safeRemoveLS(STORAGE_KEYS.oauthState);
       safeRemoveLS(STORAGE_KEYS.silentAttempt);
+      safeRemoveLS(STORAGE_KEYS.orders);
+      state.orders = { fetchedAt: 0, events: [], status: '' };
       state.snapshot = null;
       state.sync = { status: 'idle', message: '' };
     }
@@ -2193,6 +2240,7 @@
         if (text.length <= MAX_JSON_BYTES) safeWriteLS(STORAGE_KEYS.snapshot, text);
         state.snapshot = normalized;
         pruneTriaged();
+        refreshOrderHistory(false);
         state.sync = messages.length
           ? { status: 'partial', message: messages.join(' · ') }
           : { status: 'ok', message: '' };
@@ -3059,7 +3107,11 @@
       refresh: ['M20 11a8 8 0 1 0-2.34 5.66', 'M20 4v7h-7'],
       ask: ['M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z', 'M8 10h8', 'M8 13h5'],
       mic: ['M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z', 'M5 11a7 7 0 0 0 14 0', 'M12 18v3'],
-      send: ['M4 12l16-8-6 16-2.5-6.5L4 12z', 'M11.5 13.5L20 4']
+      send: ['M4 12l16-8-6 16-2.5-6.5L4 12z', 'M11.5 13.5L20 4'],
+      bolt: ['M13 2L4 14h7l-1 8 9-12h-7l1-8z'],
+      car: ['M5 17h14', 'M5 17v-5l2-5h10l2 5v5', 'M7 17v2', 'M17 17v2', 'M8 13h.01', 'M16 13h.01'],
+      cart: ['M3 4h2l2.4 10.2a2 2 0 0 0 2 1.6h7.6a2 2 0 0 0 2-1.6L21 8H6', 'M9 20h.01', 'M17 20h.01'],
+      food: ['M7 3v8', 'M5 3v5a2 2 0 0 0 4 0V3', 'M7 11v10', 'M17 3c-2 1-3 3.5-3 6.5V13h3v8']
     });
 
     function makeIcon(name, small) {
@@ -4168,6 +4220,898 @@
     /* =========================================================================
        11. MASTER RENDER & NAVIGATION
        ========================================================================= */
+    /* =========================================================================
+       11b. NOW ENGINE — "know what I need the moment I open the app"
+       Everything here runs on this phone. Inputs: the synced Calendar/Gmail
+       brief, order receipts found in Gmail (metadata only), what you tap in
+       this app (learned per time-of-day), your saved places/shortcuts, and an
+       optional always-on agent feed that pre-fills carts. Nothing is ever
+       paid, booked or sent from here — every action just opens the right app.
+       ========================================================================= */
+    const ORDER_SOURCES = Object.freeze([
+      Object.freeze({ id: 'zepto', label: 'Zepto', kind: 'grocery', from: /zepto/i, subj: /(order|deliver|invoice|receipt|bill)/i, not: /(offer|% off|sale|cashback|coupon|pass\b)/i }),
+      Object.freeze({ id: 'blinkit', label: 'Blinkit', kind: 'grocery', from: /(blinkit|grofers)/i, subj: /(order|deliver|invoice|receipt|bill)/i, not: /(offer|% off|sale|cashback|coupon)/i }),
+      Object.freeze({ id: 'instamart', label: 'Instamart', kind: 'grocery', from: /swiggy/i, subj: /instamart/i, not: /(offer|% off|sale|cashback|coupon)/i }),
+      Object.freeze({ id: 'swiggy', label: 'Swiggy', kind: 'food', from: /swiggy/i, subj: /(order|deliver|invoice|receipt|bill)/i, not: /(instamart|dineout|genie|offer|% off|sale|cashback|coupon|one membership)/i }),
+      Object.freeze({ id: 'uber', label: 'Uber', kind: 'ride', from: /uber\.com/i, subj: /(trip|ride)/i, not: /(eats|offer|% off|promo)/i }),
+      Object.freeze({ id: 'rapido', label: 'Rapido', kind: 'ride', from: /rapido/i, subj: /(ride|trip|invoice|receipt)/i, not: /(offer|% off|promo|cashback)/i })
+    ]);
+    const ORDER_QUERY = 'newer_than:120d -category:promotions -category:social from:(zepto OR zeptonow OR blinkit OR grofers OR swiggy OR uber OR rapido)';
+    const ORDER_REFRESH_MS = 6 * 3600 * 1000;
+    const STORE_LINKS = Object.freeze({
+      zepto: { label: 'Zepto', home: 'https://www.zeptonow.com/', search: 'https://www.zeptonow.com/search?query=' },
+      blinkit: { label: 'Blinkit', home: 'https://blinkit.com/', search: 'https://blinkit.com/s/?q=' },
+      instamart: { label: 'Instamart', home: 'https://www.swiggy.com/instamart', search: 'https://www.swiggy.com/instamart/search?query=' },
+      swiggy: { label: 'Swiggy', home: 'https://www.swiggy.com/', search: 'https://www.swiggy.com/search?query=' }
+    });
+    const AGENT_STORE_MAP = Object.freeze({ zepto: 'zepto', blinkit: 'blinkit', swiggy_im: 'instamart', instamart: 'instamart', swiggy_food: 'swiggy', swiggy: 'swiggy' });
+    const AGENT_HOST_SUFFIXES = Object.freeze(['.ts.net', '.trycloudflare.com']);
+    const SHORTCUT_TYPES = Object.freeze([
+      { id: 'whatsapp', label: 'WhatsApp chat', hint: 'Phone with country code, e.g. 919812345678' },
+      { id: 'telegram', label: 'Telegram chat', hint: 'Username without @' },
+      { id: 'instagram', label: 'Instagram profile', hint: 'Username without @ (blank = DMs)' },
+      { id: 'uber', label: 'Uber to a place', hint: 'Full address' },
+      { id: 'zepto', label: 'Zepto search', hint: 'What to search, e.g. milk' },
+      { id: 'blinkit', label: 'Blinkit search', hint: 'What to search' },
+      { id: 'instamart', label: 'Instamart search', hint: 'What to search' },
+      { id: 'swiggy', label: 'Swiggy food search', hint: 'Dish or restaurant' }
+    ]);
+
+    function defaultHabits() {
+      return { v: 1, taps: [], catalog: {}, dismiss: {}, places: {}, shortcuts: [], staples: '', travelMin: 30 };
+    }
+
+    function loadHabits() {
+      const h = parseJsonSafe(safeReadLS(STORAGE_KEYS.habits));
+      const out = defaultHabits();
+      if (!h || typeof h !== 'object') return out;
+      out.taps = Array.isArray(h.taps) ? h.taps.filter(function (t) { return t && typeof t.k === 'string' && Number.isFinite(t.t); }).slice(-600) : [];
+      out.catalog = (h.catalog && typeof h.catalog === 'object') ? h.catalog : {};
+      out.dismiss = (h.dismiss && typeof h.dismiss === 'object') ? h.dismiss : {};
+      out.places = (h.places && typeof h.places === 'object') ? h.places : {};
+      out.shortcuts = Array.isArray(h.shortcuts) ? h.shortcuts.filter(function (s) { return s && typeof s.id === 'string'; }).slice(0, 40) : [];
+      out.staples = typeof h.staples === 'string' ? h.staples.slice(0, 600) : '';
+      out.travelMin = Number.isFinite(h.travelMin) ? Math.min(120, Math.max(5, h.travelMin)) : 30;
+      return out;
+    }
+
+    function saveHabits() {
+      safeWriteLS(STORAGE_KEYS.habits, JSON.stringify(state.habits));
+    }
+
+    function loadOrders() {
+      const o = parseJsonSafe(safeReadLS(STORAGE_KEYS.orders));
+      if (!o || !Array.isArray(o.events)) return { fetchedAt: 0, events: [], status: '' };
+      return {
+        fetchedAt: Number(o.fetchedAt) || 0,
+        events: o.events.filter(function (e) { return e && typeof e.s === 'string' && Number.isFinite(e.t); }).slice(0, 400),
+        status: typeof o.status === 'string' ? o.status : ''
+      };
+    }
+
+    function loadAgent() {
+      const a = parseJsonSafe(safeReadLS(STORAGE_KEYS.agent));
+      if (!a || typeof a !== 'object') return { url: '', key: '', feed: null, fetchedAt: 0, error: '' };
+      return {
+        url: typeof a.url === 'string' ? a.url : '',
+        key: typeof a.key === 'string' ? a.key : '',
+        feed: (a.feed && Array.isArray(a.feed.items)) ? a.feed : null,
+        fetchedAt: Number(a.fetchedAt) || 0,
+        error: typeof a.error === 'string' ? a.error : ''
+      };
+    }
+
+    function saveAgent() {
+      safeWriteLS(STORAGE_KEYS.agent, JSON.stringify(state.agent));
+    }
+
+    /* ---------- time helpers ---------- */
+    function hourOf(ms) {
+      const d = new Date(ms);
+      return d.getHours() + d.getMinutes() / 60;
+    }
+
+    function hourDist(a, b) {
+      const d = Math.abs(a - b) % 24;
+      return d > 12 ? 24 - d : d;
+    }
+
+    function isWeekend(ms) {
+      const day = new Date(ms).getDay();
+      return day === 0 || day === 6;
+    }
+
+    function partOfDay(ms) {
+      const h = new Date(ms).getHours();
+      if (h < 5) return 'Late night';
+      if (h < 12) return 'Good morning';
+      if (h < 17) return 'Good afternoon';
+      if (h < 22) return 'Good evening';
+      return 'Late night';
+    }
+
+    function clockLabel(ms) {
+      return new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date(ms));
+    }
+
+    function hourLabel(h) {
+      const d = new Date();
+      d.setHours(Math.floor(h), Math.round((h % 1) * 60), 0, 0);
+      return new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).format(d);
+    }
+
+    function median(arr) {
+      if (!arr.length) return 0;
+      const s = arr.slice().sort(function (a, b) { return a - b; });
+      const m = Math.floor(s.length / 2);
+      return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+    }
+
+    /* Weighted "how often do I do this around now" score from timestamps. */
+    function timeAffinity(times, nowMs) {
+      let score = 0;
+      let hits = 0;
+      const nowH = hourOf(nowMs);
+      const wk = isWeekend(nowMs);
+      times.forEach(function (t) {
+        const ageDays = (nowMs - t) / 86400000;
+        if (ageDays < 0 || ageDays > 60) return;
+        const dh = hourDist(hourOf(t), nowH);
+        if (dh > 2) return;
+        const w = Math.exp(-(dh * dh) / 2) * (isWeekend(t) === wk ? 1 : 0.5) * Math.exp(-ageDays / 30);
+        score += w;
+        if (dh <= 1) hits += 1;
+      });
+      return { score: score, hits: hits };
+    }
+
+    /* ---------- deep links (all https, all allowlisted) ---------- */
+    function digitsOnly(s) { return String(s || '').replace(/\D+/g, ''); }
+
+    function uberLink(address, nickname) {
+      const p = new URLSearchParams();
+      p.set('action', 'setPickup');
+      p.set('pickup', 'my_location');
+      if (address) {
+        const geo = state.geo[address.toLowerCase()];
+        if (geo && Number.isFinite(geo.lat) && Number.isFinite(geo.lng)) {
+          p.set('dropoff[latitude]', String(geo.lat));
+          p.set('dropoff[longitude]', String(geo.lng));
+        }
+        p.set('dropoff[formatted_address]', address);
+        p.set('dropoff[nickname]', (nickname || address).slice(0, 60));
+      }
+      return 'https://m.uber.com/ul/?' + p.toString();
+    }
+
+    function mapsLink(address) {
+      return 'https://maps.apple.com/?daddr=' + encodeURIComponent(address) + '&dirflg=d';
+    }
+
+    function shortcutAction(sc) {
+      const v = String(sc.value || '').trim();
+      const name = String(sc.name || '').trim() || v;
+      switch (sc.type) {
+        case 'whatsapp': return { k: 'wa:' + digitsOnly(v), label: 'WhatsApp ' + name, href: 'https://wa.me/' + digitsOnly(v), kind: 'message' };
+        case 'telegram': return { k: 'tg:' + v.replace(/^@/, '').toLowerCase(), label: 'Telegram ' + name, href: 'https://t.me/' + encodeURIComponent(v.replace(/^@/, '')), kind: 'message' };
+        case 'instagram': return v
+          ? { k: 'ig:' + v.replace(/^@/, '').toLowerCase(), label: 'Instagram ' + name, href: 'https://www.instagram.com/' + encodeURIComponent(v.replace(/^@/, '')) + '/', kind: 'message' }
+          : { k: 'ig:dm', label: 'Instagram DMs', href: 'https://www.instagram.com/direct/inbox/', kind: 'message' };
+        case 'uber': return { k: 'uber:' + v.toLowerCase(), label: 'Uber to ' + name, href: uberLink(v, name), kind: 'ride', address: v };
+        case 'zepto': case 'blinkit': case 'instamart': case 'swiggy': {
+          const s = STORE_LINKS[sc.type];
+          return { k: sc.type + ':q:' + v.toLowerCase(), label: s.label + ': ' + name, href: s.search + encodeURIComponent(v), kind: sc.type === 'swiggy' ? 'food' : 'grocery' };
+        }
+        default: return null;
+      }
+    }
+
+    function rideActions(address, nickname) {
+      return [
+        { k: 'uber:' + address.toLowerCase(), label: 'Uber', href: uberLink(address, nickname), kind: 'ride', primary: true, address: address },
+        { k: 'rapido:any', label: 'Rapido', href: 'https://www.rapido.bike/', kind: 'ride', copy: address },
+        { k: 'maps:' + address.toLowerCase(), label: 'Maps', href: mapsLink(address), kind: 'ride' }
+      ];
+    }
+
+    /* ---------- geocoding (OpenStreetMap, cached forever, best-effort) ---------- */
+    const geoQueue = [];
+    let geoBusy = false;
+    function ensureGeocoded(address) {
+      const key = String(address || '').trim().toLowerCase();
+      if (!key || state.geo[key] || geoQueue.indexOf(key) !== -1 || geoQueue.length > 5) return;
+      geoQueue.push(key);
+      if (!geoBusy) drainGeoQueue();
+    }
+
+    async function drainGeoQueue() {
+      geoBusy = true;
+      while (geoQueue.length) {
+        const key = geoQueue.shift();
+        try {
+          const u = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=' + encodeURIComponent(key);
+          const check = checkHttpsAgainst(u, API_HTTPS_RULES);
+          if (!check.ok) break;
+          const res = await fetch(check.href, { method: 'GET', mode: 'cors', credentials: 'omit', cache: 'force-cache', redirect: 'error', headers: { Accept: 'application/json' } });
+          const arr = res.ok ? await res.json() : [];
+          const hit = Array.isArray(arr) && arr[0];
+          state.geo[key] = hit ? { lat: Number(hit.lat), lng: Number(hit.lon) } : { miss: true };
+          safeWriteLS(STORAGE_KEYS.geo, JSON.stringify(state.geo));
+        } catch (_) { /* offline: try again next launch */ }
+        await new Promise(function (r) { setTimeout(r, 1100); });
+      }
+      geoBusy = false;
+    }
+
+    /* ---------- order history from Gmail receipts (metadata only) ---------- */
+    let ordersInFlight = null;
+    function refreshOrderHistory(force) {
+      if (ordersInFlight) return ordersInFlight;
+      const auth = loadAuth();
+      if (!tokenValid(auth) || !transport.allowStorage) return Promise.resolve(false);
+      if (!force && Date.now() - state.orders.fetchedAt < ORDER_REFRESH_MS) return Promise.resolve(false);
+      ordersInFlight = (async function () {
+        const list = await apiGet('/gmail/v1/users/me/messages', { q: ORDER_QUERY, maxResults: 150 }, auth.accessToken);
+        const refs = (Array.isArray(list.messages) ? list.messages : []).filter(function (m) {
+          return m && /^[0-9a-f]+$/i.test(String(m.id || ''));
+        });
+        const metas = await mapLimit(refs, 6, function (m) {
+          return apiGet('/gmail/v1/users/me/messages/' + encodeURIComponent(m.id), { format: 'metadata', metadataHeaders: ['From', 'Subject'] }, auth.accessToken);
+        });
+        const raw = [];
+        metas.forEach(function (r) {
+          if (!r.ok) return;
+          const m = r.value;
+          const h = {};
+          ((m.payload && Array.isArray(m.payload.headers)) ? m.payload.headers : []).forEach(function (x) {
+            if (x && typeof x.name === 'string') h[x.name.toLowerCase()] = String(x.value || '');
+          });
+          const src = classifyOrderEmail(h.from || '', h.subject || '');
+          const t = Number(m.internalDate);
+          if (src && Number.isFinite(t)) raw.push({ s: src, t: t });
+        });
+        state.orders = { fetchedAt: Date.now(), events: dedupeOrders(raw), status: refs.length ? '' : 'No order receipts found in the last 120 days' };
+        safeWriteLS(STORAGE_KEYS.orders, JSON.stringify(state.orders));
+        return true;
+      })().catch(function (err) {
+        state.orders.status = 'Order history: ' + (err && err.message ? err.message : 'failed');
+        return false;
+      }).finally(function () {
+        ordersInFlight = null;
+        if (state.tab === 'now') softRender();
+      });
+      return ordersInFlight;
+    }
+
+    function classifyOrderEmail(from, subject) {
+      for (let i = 0; i < ORDER_SOURCES.length; i++) {
+        const s = ORDER_SOURCES[i];
+        if (s.from.test(from) && s.subj.test(subject) && !s.not.test(subject)) return s.id;
+      }
+      return null;
+    }
+
+    /* One order often sends 2-3 emails (placed, delivered, invoice): merge within 4h. */
+    function dedupeOrders(events) {
+      const sorted = events.slice().sort(function (a, b) { return a.t - b.t; });
+      const out = [];
+      const lastBySrc = {};
+      sorted.forEach(function (e) {
+        const last = lastBySrc[e.s];
+        if (last && e.t - last.t < 4 * 3600 * 1000) return;
+        const rec = { s: e.s, t: e.t };
+        lastBySrc[e.s] = rec;
+        out.push(rec);
+      });
+      return out.slice(-400);
+    }
+
+    function orderStats(source, nowMs) {
+      const times = state.orders.events.filter(function (e) { return e.s === source; }).map(function (e) { return e.t; });
+      if (!times.length) return null;
+      times.sort(function (a, b) { return a - b; });
+      const gaps = [];
+      for (let i = 1; i < times.length; i++) {
+        const g = (times[i] - times[i - 1]) / 86400000;
+        if (g >= 0.5) gaps.push(g);
+      }
+      const last = times[times.length - 1];
+      const every = gaps.length ? Math.max(1, median(gaps)) : 0;
+      return { count: times.length, last: last, daysSince: (nowMs - last) / 86400000, every: every, times: times };
+    }
+
+    /* ---------- optional always-on agent feed (pre-filled carts) ---------- */
+    function checkAgentUrl(raw) {
+      let u;
+      try { u = new URL(String(raw || '').trim()); } catch (_) { return { ok: false, reason: 'Not a valid link' }; }
+      if (u.protocol !== 'https:') return { ok: false, reason: 'Must be https' };
+      if (u.username || u.password || u.port) return { ok: false, reason: 'No credentials or ports allowed' };
+      const host = u.hostname.toLowerCase();
+      if (!AGENT_HOST_SUFFIXES.some(function (s) { return host.endsWith(s) && host.length > s.length; })) {
+        return { ok: false, reason: 'Host must end with ' + AGENT_HOST_SUFFIXES.join(' or ') };
+      }
+      return { ok: true, origin: u.origin, key: new URLSearchParams(u.hash.replace(/^#/, '')).get('key') || '' };
+    }
+
+    function pairAgent(raw) {
+      const c = checkAgentUrl(raw);
+      if (!c.ok) return c.reason;
+      if (!c.key || c.key.length < 16) return 'Link is missing #key=… (copy the full pairing link the agent prints)';
+      state.agent = { url: c.origin, key: c.key, feed: null, fetchedAt: 0, error: '' };
+      saveAgent();
+      refreshAgentFeed(true);
+      return '';
+    }
+
+    let agentInFlight = null;
+    function refreshAgentFeed(force) {
+      if (agentInFlight) return agentInFlight;
+      if (!state.agent.url || !state.agent.key || !transport.allowStorage) return Promise.resolve(false);
+      if (!force && Date.now() - state.agent.fetchedAt < 60 * 1000) return Promise.resolve(false);
+      const c = checkAgentUrl(state.agent.url);
+      if (!c.ok) return Promise.resolve(false);
+      agentInFlight = (async function () {
+        const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 6000) : null;
+        try {
+          const res = await fetch(c.origin + '/feed', {
+            method: 'GET', mode: 'cors', credentials: 'omit', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer',
+            headers: { Authorization: 'Bearer ' + state.agent.key, Accept: 'application/json' },
+            signal: ctrl ? ctrl.signal : undefined
+          });
+          if (!res.ok) throw new Error(res.status === 401 ? 'Pairing key rejected' : 'HTTP ' + res.status);
+          const body = await res.json();
+          state.agent.feed = { generatedAt: String(body.generatedAt || ''), items: normalizeAgentItems(body.items) };
+          state.agent.fetchedAt = Date.now();
+          state.agent.error = '';
+        } finally {
+          if (timer) clearTimeout(timer);
+        }
+        saveAgent();
+        return true;
+      })().catch(function (err) {
+        state.agent.error = err && err.name === 'AbortError' ? 'Agent not reachable (timeout)' : (err && err.message ? err.message : 'Agent unreachable');
+        saveAgent();
+        return false;
+      }).finally(function () {
+        agentInFlight = null;
+        if (state.tab === 'now') softRender();
+      });
+      return agentInFlight;
+    }
+
+    function requestAgentPrepare() {
+      const c = checkAgentUrl(state.agent.url);
+      if (!c.ok || !state.agent.key) return Promise.resolve(false);
+      return fetch(c.origin + '/feed/refresh', {
+        method: 'POST', mode: 'cors', credentials: 'omit', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer',
+        headers: { Authorization: 'Bearer ' + state.agent.key, 'Content-Type': 'application/json' },
+        body: '{}'
+      }).then(function (r) { return r.ok; }).catch(function () { return false; });
+    }
+
+    function normalizeAgentItems(items) {
+      if (!Array.isArray(items)) return [];
+      return items.slice(0, 10).map(function (it, i) {
+        if (!it || typeof it !== 'object') return null;
+        const actions = (Array.isArray(it.actions) ? it.actions : []).slice(0, 3).map(function (a) {
+          const v = a && validateAllowedHttpsUrl(String(a.url || ''));
+          return v && v.ok ? { label: cleanStr(a.label, 'Open').slice(0, 40), href: v.href } : null;
+        }).filter(Boolean);
+        return {
+          id: cleanStr(it.id, 'agent-' + i).slice(0, 80),
+          kind: cleanStr(it.kind, 'info').slice(0, 20),
+          store: AGENT_STORE_MAP[String(it.store || '')] || '',
+          title: cleanStr(it.title, 'Ready for you').slice(0, 120),
+          detail: cleanStr(it.detail, '').slice(0, 200),
+          lines: (Array.isArray(it.items) ? it.items : []).slice(0, 20).map(function (x) { return cleanStr(x, '').slice(0, 80); }).filter(Boolean),
+          score: Number.isFinite(Number(it.score)) ? Math.min(100, Math.max(0, Number(it.score))) : 80,
+          expiresAt: Date.parse(it.expiresAt) || 0,
+          createdAt: Date.parse(it.createdAt) || 0,
+          actions: actions
+        };
+      }).filter(Boolean);
+    }
+
+    /* ---------- learning from taps ---------- */
+    function recordTap(action, cardTitle) {
+      if (!action || !action.k) return;
+      const now = Date.now();
+      state.habits.taps.push({ k: action.k, t: now });
+      if (state.habits.taps.length > 600) state.habits.taps = state.habits.taps.slice(-600);
+      if (action.learn !== false) {
+        state.habits.catalog[action.k] = { label: action.label, href: action.href, kind: action.kind || 'other', title: cardTitle || action.label, address: action.address || '', copy: action.copy || '' };
+      }
+      saveHabits();
+    }
+
+    function dismissCard(key, hours) {
+      state.habits.dismiss[key] = Date.now() + (hours || 3) * 3600 * 1000;
+      Object.keys(state.habits.dismiss).forEach(function (k) {
+        if (state.habits.dismiss[k] < Date.now()) delete state.habits.dismiss[k];
+      });
+      saveHabits();
+    }
+
+    function tapTimes(k) {
+      return state.habits.taps.filter(function (t) { return t.k === k; }).map(function (t) { return t.t; });
+    }
+
+    function recentlyTapped(k, nowMs, hours) {
+      const times = tapTimes(k);
+      return times.length && nowMs - times[times.length - 1] < (hours || 3) * 3600 * 1000;
+    }
+
+    /* ---------- the predictor ---------- */
+    function isPhysicalLocation(loc) {
+      const s = String(loc || '').trim();
+      if (s.length < 4) return false;
+      if (/^https?:\/\//i.test(s)) return false;
+      return !/(google meet|zoom|microsoft teams|teams meeting|webex|online|virtual|skype|hangout)/i.test(s);
+    }
+
+    function buildPredictions(nowMs) {
+      const cards = [];
+      const snap = state.snapshot;
+      const H = state.habits;
+      const travelMs = (H.travelMin || 30) * 60000;
+      const add = function (c) { cards.push(c); };
+
+      // 1. Calendar: join now / leave now
+      if (snap) {
+        snap.calendar.events.forEach(function (ev) {
+          if (ev.allDay) return;
+          const start = Date.parse(ev.start) || 0;
+          const end = Date.parse(ev.end) || start + 3600000;
+          if (!start || end < nowMs) return;
+          const mins = Math.round((start - nowMs) / 60000);
+          if (ev.meetUrl && !ev.meetUrl.blocked && mins <= 30 && end > nowMs) {
+            add({
+              key: 'meet:' + ev.id, kind: 'meeting', icon: 'video',
+              score: mins <= 5 ? 100 : 72,
+              title: mins <= 0 ? 'Join "' + ev.title + '" now' : '"' + ev.title + '" in ' + mins + ' min',
+              why: 'Calendar · ' + formatTime(ev.start) + ' – ' + formatTime(ev.end),
+              actions: [{ k: 'meet', label: 'Join Meet', href: ev.meetUrl.href, primary: true, learn: false }]
+            });
+          } else if (isPhysicalLocation(ev.location) && mins > 0 && mins <= 180) {
+            const leaveAt = start - travelMs - 5 * 60000;
+            const leaveIn = Math.round((leaveAt - nowMs) / 60000);
+            if (leaveIn <= 75) {
+              ensureGeocoded(ev.location);
+              add({
+                key: 'leave:' + ev.id, kind: 'ride', icon: 'car',
+                score: leaveIn <= 15 ? 95 : 80,
+                title: leaveIn <= 0 ? 'Leave now for ' + ev.title : 'Leave by ' + clockLabel(leaveAt) + ' for ' + ev.title,
+                why: ev.location + ' · starts ' + formatTime(ev.start) + ' · ~' + H.travelMin + ' min travel',
+                actions: rideActions(ev.location, ev.title)
+              });
+            }
+          } else if (mins > 0 && mins <= 90) {
+            add({
+              key: 'next:' + ev.id, kind: 'info', icon: 'calendar', score: 40,
+              title: ev.title + ' at ' + formatTime(ev.start),
+              why: 'Next on your calendar · in ' + mins + ' min',
+              actions: ev.url && !ev.url.blocked ? [{ k: 'cal', label: 'Open event', href: ev.url.href, learn: false }] : []
+            });
+          }
+        });
+
+        // 2. Mail that needs you
+        snap.gmail.watchlist.forEach(function (w) {
+          if (state.triaged[w.id]) return;
+          const link = w.url && !w.url.blocked ? [{ k: 'mail', label: 'Open in Gmail', href: w.url.href, primary: true, learn: false }] : [];
+          if (w.category === 'Security' && w.priority === 'high') {
+            add({ key: 'sec:' + w.id, kind: 'alert', icon: 'shield', score: 88, title: 'Check: ' + w.subject, why: 'Security · ' + senderName(w.from) + ' · ' + formatRelativeAge(w.receivedAt), actions: link, triage: w.id });
+          } else if (w.actionNeeded) {
+            add({ key: 'reply:' + w.id, kind: 'mail', icon: 'mail', score: w.priority === 'high' ? 70 : 58, title: w.subject, why: 'Needs you · ' + senderName(w.from) + ' · ' + formatRelativeAge(w.receivedAt), actions: link, triage: w.id });
+          }
+        });
+      }
+
+      // 3. Agent feed (pre-filled carts etc.)
+      const agentStores = {};
+      if (state.agent.feed) {
+        state.agent.feed.items.forEach(function (it) {
+          if (it.expiresAt && it.expiresAt < nowMs) return;
+          if (it.store) agentStores[it.store] = true;
+          add({
+            key: it.store ? 'grocery:' + it.store : 'agent:' + it.id,
+            kind: it.kind === 'cart' ? 'cart' : 'agent', icon: 'cart', score: it.score,
+            title: it.title,
+            why: [it.detail, it.createdAt ? 'prepared ' + formatRelativeAge(new Date(it.createdAt).toISOString()) : ''].filter(Boolean).join(' · '),
+            lines: it.lines,
+            actions: it.actions.map(function (a, i) { return { k: (it.store || 'agent') + ':open', label: a.label, href: a.href, primary: i === 0, kind: 'grocery' }; })
+          });
+        });
+      }
+
+      // 4. Groceries due (from your Zepto / Blinkit / Instamart receipts)
+      ['zepto', 'blinkit', 'instamart'].forEach(function (src) {
+        if (agentStores[src]) return;
+        const st = orderStats(src, nowMs);
+        if (!st || st.count < 2 || !st.every) return;
+        const ratio = st.daysSince / st.every;
+        if (ratio < 0.85 || st.daysSince < 1) return;
+        const store = STORE_LINKS[src];
+        const staples = H.staples.split(/[,\n]/).map(function (s) { return s.trim(); }).filter(Boolean).slice(0, 12);
+        add({
+          key: 'grocery:' + src, kind: 'grocery', icon: 'cart',
+          score: Math.min(86, 55 + Math.round((ratio - 0.85) * 40)),
+          title: 'Groceries likely due on ' + store.label,
+          why: 'You order about every ' + Math.round(st.every) + ' day' + (Math.round(st.every) === 1 ? '' : 's') + ' · last ' + Math.floor(st.daysSince) + 'd ago',
+          lines: staples,
+          actions: [{ k: src + ':open', label: 'Open ' + store.label, href: store.home, primary: true, kind: 'grocery', copy: staples.join(', ') }]
+            .concat(staples.slice(0, 2).map(function (s) { return { k: src + ':q:' + s.toLowerCase(), label: s, href: store.search + encodeURIComponent(s), kind: 'grocery' }; }))
+        });
+      });
+
+      // 5. Food around your usual times (Swiggy receipts)
+      const food = orderStats('swiggy', nowMs);
+      if (food && food.count >= 3 && food.daysSince > 0.25) {
+        const aff = timeAffinity(food.times, nowMs);
+        if (aff.hits >= 2) {
+          add({
+            key: 'food:swiggy', kind: 'food', icon: 'food',
+            score: Math.min(78, 45 + aff.hits * 6),
+            title: 'Order food? You usually do around ' + hourLabel(hourOf(nowMs)),
+            why: aff.hits + ' Swiggy orders near this time recently',
+            actions: [{ k: 'swiggy:open', label: 'Open Swiggy', href: STORE_LINKS.swiggy.home, primary: true, kind: 'food' }]
+          });
+        }
+      }
+
+      // 6. Ride around your usual times (Uber / Rapido receipts)
+      const rideTimes = [];
+      ['uber', 'rapido'].forEach(function (s) { const st = orderStats(s, nowMs); if (st) Array.prototype.push.apply(rideTimes, st.times); });
+      if (rideTimes.length >= 3) {
+        const aff = timeAffinity(rideTimes, nowMs);
+        const hasLeave = cards.some(function (c) { return c.kind === 'ride'; });
+        if (aff.hits >= 2 && !hasLeave) {
+          const placeActs = Object.keys(H.places).filter(function (p) { return H.places[p] && H.places[p].address; }).slice(0, 3).map(function (p, i) {
+            const addr = H.places[p].address;
+            ensureGeocoded(addr);
+            return { k: 'uber:' + addr.toLowerCase(), label: 'Uber → ' + p, href: uberLink(addr, p), primary: i === 0, kind: 'ride', address: addr };
+          });
+          add({
+            key: 'ride:habit', kind: 'ride', icon: 'car', score: Math.min(74, 45 + aff.hits * 5),
+            title: 'Ride time? You often travel around now',
+            why: aff.hits + ' rides near this time recently' + (placeActs.length ? '' : ' · save Home/Work below for 1-tap'),
+            actions: placeActs.length ? placeActs : [{ k: 'uber:open', label: 'Open Uber', href: 'https://m.uber.com/ul/?action=setPickup&pickup=my_location', primary: true, kind: 'ride' }]
+          });
+        }
+      }
+
+      // 7. Learned: anything you tap at roughly this time on similar days
+      const seenKeys = {};
+      cards.forEach(function (c) { (c.actions || []).forEach(function (a) { seenKeys[a.k] = true; }); });
+      Object.keys(H.catalog).forEach(function (k) {
+        if (seenKeys[k]) return;
+        const meta = H.catalog[k];
+        if (!meta || !meta.href || !validateAllowedHttpsUrl(meta.href).ok) return;
+        const times = tapTimes(k);
+        if (times.length < 2 || recentlyTapped(k, nowMs, 3)) return;
+        const aff = timeAffinity(times, nowMs);
+        if (aff.score < 0.9 || aff.hits < 2) return;
+        add({
+          key: 'learned:' + k, kind: 'learned', icon: 'spark',
+          score: Math.min(82, 40 + Math.round(aff.score * 12)),
+          title: meta.title && meta.title !== meta.label ? meta.label + ' · ' + meta.title : meta.label,
+          why: 'You did this ' + aff.hits + '× around ' + hourLabel(hourOf(nowMs)) + ' recently',
+          actions: [{ k: k, label: meta.label, href: meta.href, primary: true, kind: meta.kind, address: meta.address, copy: meta.copy }]
+        });
+      });
+
+      // Habit boost for context cards you usually act on; drop dismissed ones.
+      return cards.filter(function (c) {
+        return !(H.dismiss[c.key] && H.dismiss[c.key] > nowMs);
+      }).map(function (c) {
+        if (c.kind !== 'learned' && c.actions && c.actions.length) {
+          const boost = c.actions.reduce(function (m, a) { return Math.max(m, timeAffinity(tapTimes(a.k), nowMs).score); }, 0);
+          c.score = Math.min(c.kind === 'meeting' ? 100 : 98, c.score + Math.round(Math.min(boost, 2) * 5));
+        }
+        return c;
+      }).sort(function (a, b) { return b.score - a.score; });
+    }
+
+    function shortcutList(nowMs) {
+      const acts = state.habits.shortcuts.map(function (sc) {
+        const a = shortcutAction(sc);
+        if (a) { a.scId = sc.id; if (a.address) ensureGeocoded(a.address); }
+        return a;
+      }).filter(Boolean);
+      Object.keys(state.habits.places).forEach(function (p) {
+        const pl = state.habits.places[p];
+        if (pl && pl.address) acts.push({ k: 'uber:' + pl.address.toLowerCase(), label: 'Uber → ' + p, href: uberLink(pl.address, p), kind: 'ride', address: pl.address });
+      });
+      return acts.map(function (a) { a._s = timeAffinity(tapTimes(a.k), nowMs).score + tapTimes(a.k).length * 0.01; return a; })
+        .sort(function (a, b) { return b._s - a._s; });
+    }
+
+    function nowHeadline(cards) {
+      if (!cards.length) return 'Nothing needs you right now.';
+      return cards.slice(0, 3).map(function (c) { return c.title; }).join(' · ');
+    }
+
+    /* ---------- UI ---------- */
+    function buildActionButton(a, card, cls) {
+      const v = validateAllowedHttpsUrl(a.href);
+      if (!v.ok) return el('span', 'badge badge-blocked', 'Blocked: ' + v.reason);
+      const link = document.createElement('a');
+      link.className = cls || ('m3-btn m3-btn-sm ' + (a.primary ? 'm3-btn-filled' : 'm3-btn-tonal'));
+      link.href = v.href;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.referrerPolicy = 'no-referrer';
+      link.textContent = a.label;
+      link.addEventListener('click', function () {
+        if (a.copy && navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(a.copy).then(function () { showSnackbar('Copied: ' + a.copy.slice(0, 40)); }).catch(function () { /* ignore */ });
+        }
+        recordTap(a, card ? card.title : '');
+      });
+      return link;
+    }
+
+    function buildNowCard(c, hero) {
+      const card = el('article', 'now-card' + (hero ? ' now-hero' : '') + ' now-' + c.kind);
+      const top = el('div', 'now-top');
+      const ic = el('span', 'now-icon');
+      ic.appendChild(makeIcon(c.icon || 'spark'));
+      top.appendChild(ic);
+      const txt = el('div', 'now-text');
+      txt.appendChild(el('h3', 'now-title', c.title));
+      if (c.why) txt.appendChild(el('p', 'now-why', c.why));
+      top.appendChild(txt);
+      const close = el('button', 'now-dismiss');
+      close.type = 'button';
+      close.setAttribute('aria-label', 'Not now');
+      close.appendChild(makeIcon('close', true));
+      close.addEventListener('click', function () {
+        if (c.triage) toggleTriaged(c.triage);
+        dismissCard(c.key, 3);
+        showSnackbar('Hidden for 3 hours');
+        render();
+      });
+      top.appendChild(close);
+      card.appendChild(top);
+      if (c.lines && c.lines.length) {
+        const ul = el('ul', 'now-lines');
+        c.lines.slice(0, 10).forEach(function (l) { ul.appendChild(el('li', '', l)); });
+        if (c.lines.length > 10) ul.appendChild(el('li', 'muted', '+' + (c.lines.length - 10) + ' more'));
+        card.appendChild(ul);
+      }
+      if (c.actions && c.actions.length) {
+        const row = el('div', 'btn-row');
+        c.actions.forEach(function (a) { row.appendChild(buildActionButton(a, c)); });
+        card.appendChild(row);
+      }
+      return card;
+    }
+
+    function renderNowTab(main) {
+      const nowMs = Date.now();
+      const cards = buildPredictions(nowMs);
+
+      const hello = el('section', 'now-hello');
+      hello.appendChild(el('p', 'now-greet', partOfDay(nowMs) + ' · ' + clockLabel(nowMs)));
+      hello.appendChild(el('h2', 'now-headline', cards.length ? 'Ready for you' : 'All clear'));
+      hello.appendChild(el('p', 'now-sub', nowHeadline(cards)));
+      main.appendChild(hello);
+
+      if (cards.length) {
+        const stack = el('div', 'stack');
+        cards.slice(0, 8).forEach(function (c, i) { stack.appendChild(buildNowCard(c, i === 0)); });
+        main.appendChild(stack);
+      } else {
+        const empty = el('div', 'm3-card-tonal');
+        const auth = loadAuth();
+        empty.appendChild(el('p', 'banner-title', auth && auth.connected ? 'Nothing urgent. I\'ll surface things as your day unfolds.' : 'Connect Google so I can see your day'));
+        empty.appendChild(el('p', 'small-note', 'I learn from your calendar, order receipts (Zepto, Blinkit, Swiggy, Uber, Rapido) and what you tap here. The more you use the shortcuts below, the earlier they show up on their own.'));
+        if (!(auth && auth.connected)) empty.appendChild(buildConnectButton('Connect Google (read-only)'));
+        main.appendChild(empty);
+      }
+
+      // Shortcuts, ordered by what you usually do at this time
+      const scs = shortcutList(nowMs);
+      const scSec = el('section', '');
+      const scHead = el('div', 'section-head');
+      scHead.appendChild(el('h2', 'section-title', 'Your shortcuts'));
+      const addBtn = el('button', 'section-action', state.nowUi.adding ? 'Close' : '+ Add');
+      addBtn.type = 'button';
+      addBtn.addEventListener('click', function () { state.nowUi.adding = !state.nowUi.adding; render(); });
+      scHead.appendChild(addBtn);
+      scSec.appendChild(scHead);
+      if (state.nowUi.adding) scSec.appendChild(buildShortcutForm());
+      if (scs.length) {
+        const grid = el('div', 'now-shortcuts');
+        scs.forEach(function (a) {
+          const wrap = el('div', 'now-sc');
+          wrap.appendChild(buildActionButton(a, null, 'now-sc-btn'));
+          if (a.scId) {
+            const del = el('button', 'now-sc-del');
+            del.type = 'button';
+            del.setAttribute('aria-label', 'Remove ' + a.label);
+            del.appendChild(makeIcon('close', true));
+            del.addEventListener('click', function () {
+              state.habits.shortcuts = state.habits.shortcuts.filter(function (s) { return s.id !== a.scId; });
+              saveHabits();
+              render();
+            });
+            wrap.appendChild(del);
+          }
+          grid.appendChild(wrap);
+        });
+        scSec.appendChild(grid);
+      } else if (!state.nowUi.adding) {
+        scSec.appendChild(el('p', 'small-note', 'Add the people you message and the things you reorder. Use them from here and they start appearing above at the right time.'));
+      }
+      main.appendChild(scSec);
+
+      main.appendChild(buildTeachSection(nowMs));
+    }
+
+    function buildShortcutForm() {
+      const box = el('div', 'm3-card-tonal stack-tight');
+      const sel = document.createElement('select');
+      sel.className = 'text-input';
+      sel.setAttribute('aria-label', 'Shortcut type');
+      SHORTCUT_TYPES.forEach(function (t) {
+        const o = document.createElement('option');
+        o.value = t.id;
+        o.textContent = t.label;
+        sel.appendChild(o);
+      });
+      const name = el('input', 'text-input');
+      name.placeholder = 'Name (e.g. Mom, Office, Milk)';
+      name.maxLength = 40;
+      const val = el('input', 'text-input');
+      val.maxLength = 200;
+      const hint = el('p', 'small-note', SHORTCUT_TYPES[0].hint);
+      val.placeholder = SHORTCUT_TYPES[0].hint;
+      sel.addEventListener('change', function () {
+        const t = SHORTCUT_TYPES.find(function (x) { return x.id === sel.value; });
+        hint.textContent = t ? t.hint : '';
+        val.placeholder = t ? t.hint : '';
+      });
+      const err = el('p', 'error-inline', '');
+      const save = el('button', 'm3-btn m3-btn-filled m3-btn-sm', 'Save shortcut');
+      save.type = 'button';
+      save.addEventListener('click', function () {
+        const sc = { id: 'sc' + Date.now().toString(36), type: sel.value, name: name.value.trim().slice(0, 40), value: val.value.trim().slice(0, 200) };
+        if (sc.type === 'whatsapp' && digitsOnly(sc.value).length < 8) { err.textContent = 'Enter the full number with country code.'; return; }
+        if (sc.type !== 'instagram' && !sc.value) { err.textContent = 'Fill in the value.'; return; }
+        const a = shortcutAction(sc);
+        if (!a || !validateAllowedHttpsUrl(a.href).ok) { err.textContent = 'That link is not allowed.'; return; }
+        state.habits.shortcuts.push(sc);
+        saveHabits();
+        state.nowUi.adding = false;
+        showSnackbar('Shortcut saved');
+        render();
+      });
+      [sel, name, val, hint, err, save].forEach(function (n) { box.appendChild(n); });
+      return box;
+    }
+
+    function buildTeachSection(nowMs) {
+      const sec = el('section', '');
+      const head = el('div', 'section-head');
+      head.appendChild(el('h2', 'section-title', 'Teach me'));
+      sec.appendChild(head);
+      const box = el('div', 'm3-card-tonal stack-tight');
+
+      // Places
+      box.appendChild(el('p', 'banner-title', 'Places'));
+      ['Home', 'Work'].forEach(function (p) {
+        const inp = el('input', 'text-input');
+        inp.placeholder = p + ' address';
+        inp.maxLength = 200;
+        inp.value = (state.habits.places[p] && state.habits.places[p].address) || '';
+        inp.addEventListener('change', function () {
+          const v = inp.value.trim();
+          if (v) { state.habits.places[p] = { address: v }; ensureGeocoded(v); } else delete state.habits.places[p];
+          saveHabits();
+          showSnackbar(p + ' saved');
+        });
+        box.appendChild(inp);
+      });
+      const travel = el('input', 'text-input');
+      travel.type = 'number';
+      travel.min = '5';
+      travel.max = '120';
+      travel.value = String(state.habits.travelMin);
+      travel.setAttribute('aria-label', 'Usual travel time in minutes');
+      travel.addEventListener('change', function () {
+        const n = Number(travel.value);
+        if (Number.isFinite(n)) { state.habits.travelMin = Math.min(120, Math.max(5, Math.round(n))); saveHabits(); }
+      });
+      box.appendChild(el('p', 'small-note', 'Usual travel time to meetings (minutes) — used for "Leave by".'));
+      box.appendChild(travel);
+
+      // Staples
+      box.appendChild(el('p', 'banner-title', 'Grocery staples'));
+      const staples = el('textarea', 'json-textarea');
+      staples.rows = 2;
+      staples.maxLength = 600;
+      staples.placeholder = 'milk, eggs, bread, bananas, curd';
+      staples.value = state.habits.staples;
+      staples.addEventListener('change', function () { state.habits.staples = staples.value.slice(0, 600); saveHabits(); showSnackbar('Staples saved'); });
+      box.appendChild(staples);
+
+      // Order history status
+      const counts = {};
+      state.orders.events.forEach(function (e) { counts[e.s] = (counts[e.s] || 0) + 1; });
+      const summary = ORDER_SOURCES.filter(function (s) { return counts[s.id]; }).map(function (s) { return s.label + ' ' + counts[s.id]; }).join(' · ');
+      box.appendChild(el('p', 'banner-title', 'Order history (from Gmail receipts)'));
+      box.appendChild(el('p', 'small-note', state.orders.fetchedAt
+        ? (summary || 'No receipts recognised yet') + ' · checked ' + formatRelativeAge(new Date(state.orders.fetchedAt).toISOString())
+        : 'Not scanned yet — happens automatically after Google sync.'));
+      if (state.orders.status) box.appendChild(el('p', 'small-note', state.orders.status));
+      const rescan = el('button', 'm3-btn m3-btn-tonal m3-btn-sm', ordersInFlight ? 'Scanning…' : 'Rescan receipts');
+      rescan.type = 'button';
+      rescan.disabled = Boolean(ordersInFlight) || !tokenValid(loadAuth());
+      rescan.addEventListener('click', function () { refreshOrderHistory(true); render(); });
+      box.appendChild(rescan);
+
+      // Agent pairing
+      box.appendChild(el('p', 'banner-title', 'Pre-filled carts (optional agent)'));
+      if (state.agent.url) {
+        const items = state.agent.feed ? state.agent.feed.items.length : 0;
+        box.appendChild(el('p', 'small-note', 'Paired with ' + state.agent.url.replace(/^https:\/\//, '') + ' · ' +
+          (state.agent.error ? state.agent.error : (state.agent.fetchedAt ? items + ' item' + (items === 1 ? '' : 's') + ' · ' + formatRelativeAge(new Date(state.agent.fetchedAt).toISOString()) : 'connecting…'))));
+        const row = el('div', 'btn-row');
+        const prep = el('button', 'm3-btn m3-btn-tonal m3-btn-sm', 'Prepare cart now');
+        prep.type = 'button';
+        prep.addEventListener('click', function () {
+          requestAgentPrepare().then(function (ok) {
+            showSnackbar(ok ? 'Agent is filling your cart — it shows up here in a minute' : 'Agent not reachable');
+            if (ok) setTimeout(function () { refreshAgentFeed(true); }, 45000);
+          });
+        });
+        const unpair = el('button', 'm3-btn m3-btn-outlined m3-btn-sm', 'Unpair');
+        unpair.type = 'button';
+        unpair.addEventListener('click', function () {
+          state.agent = { url: '', key: '', feed: null, fetchedAt: 0, error: '' };
+          safeRemoveLS(STORAGE_KEYS.agent);
+          render();
+        });
+        row.appendChild(prep);
+        row.appendChild(unpair);
+        box.appendChild(row);
+      } else {
+        box.appendChild(el('p', 'small-note', 'Your Mac or free cloud VM runs brief-agent, which fills your Zepto/Swiggy cart before you need it — you only pay. Paste the pairing link it prints (https://…ts.net/feed#key=…).'));
+        const inp = el('input', 'text-input');
+        inp.placeholder = 'https://your-agent.ts.net/feed#key=…';
+        inp.autocomplete = 'off';
+        const perr = el('p', 'error-inline', '');
+        const pbtn = el('button', 'm3-btn m3-btn-tonal m3-btn-sm', 'Pair agent');
+        pbtn.type = 'button';
+        pbtn.addEventListener('click', function () {
+          const msg = pairAgent(inp.value);
+          if (msg) { perr.textContent = msg; return; }
+          showSnackbar('Agent paired');
+          render();
+        });
+        box.appendChild(inp);
+        box.appendChild(perr);
+        box.appendChild(pbtn);
+      }
+
+      const reset = el('button', 'm3-btn m3-btn-outlined m3-btn-sm', 'Reset what I learned');
+      reset.type = 'button';
+      reset.addEventListener('click', function () {
+        if (!window.confirm('Forget your tap history and hidden cards? (Shortcuts, places and staples stay.)')) return;
+        state.habits.taps = [];
+        state.habits.catalog = {};
+        state.habits.dismiss = {};
+        saveHabits();
+        render();
+      });
+      box.appendChild(reset);
+      box.appendChild(el('p', 'small-note', 'Learned on this phone only: ' + state.habits.taps.length + ' taps. Nothing here can pay, order, book or send — every button just opens the app with things ready.'));
+      sec.appendChild(box);
+      return sec;
+    }
+
     function setTab(tab) {
       state.tab = tab;
       render();
@@ -4181,10 +5125,10 @@
         ? state.snapshot.gmail.watchlist.filter(function (w) { return !state.triaged[w.id]; }).length
         : 0;
       const items = [
+        { id: 'now', label: 'Now', icon: 'bolt' },
         { id: 'brief', label: 'Brief', icon: 'brief' },
-        { id: 'calendar', label: 'Calendar', icon: 'calendar' },
         { id: 'ask', label: 'Ask', icon: 'ask' },
-        { id: 'watchlist', label: 'Watchlist', icon: 'mail', badge: activeWatchCount },
+        { id: 'watchlist', label: 'Mail', icon: 'mail', badge: activeWatchCount },
         { id: 'data', label: 'Data', icon: 'data' }
       ];
 
@@ -4205,7 +5149,7 @@
     }
 
     function renderHeader() {
-      const titles = { brief: 'Daily Brief', ask: 'Ask Brief', calendar: 'Calendar (24h)', watchlist: 'Gmail Watchlist', data: 'Data & Guard' };
+      const titles = { now: 'Now', brief: 'Daily Brief', ask: 'Ask Brief', calendar: 'Calendar (24h)', watchlist: 'Gmail Watchlist', data: 'Data & Guard' };
       document.getElementById('top-title').textContent = titles[state.tab] || 'Daily Brief';
 
       const auth = loadAuth();
@@ -4302,7 +5246,8 @@
         main.appendChild(b);
       }
 
-      if (state.tab === 'brief') renderBriefTab(main, state.snapshot);
+      if (state.tab === 'now') renderNowTab(main);
+      else if (state.tab === 'brief') renderBriefTab(main, state.snapshot);
       else if (state.tab === 'calendar') renderCalendarTab(main, state.snapshot);
       else if (state.tab === 'watchlist') renderWatchlistTab(main, state.snapshot);
       else if (state.tab === 'ask') renderAskTab(main);
@@ -4341,6 +5286,15 @@
         } catch (_) { /* ignore corrupted prefs */ }
       }
       applyTheme();
+
+      // Restore what the Now screen has learned (all on-device)
+      state.habits = loadHabits();
+      if (transport.allowStorage) {
+        state.orders = loadOrders();
+        state.agent = loadAgent();
+        const g = parseJsonSafe(safeReadLS(STORAGE_KEYS.geo));
+        if (g && typeof g === 'object' && !Array.isArray(g)) state.geo = g;
+      }
 
       // Restore triaged IDs
       const savedTriaged = safeReadLS(STORAGE_KEYS.triaged);
@@ -4382,7 +5336,11 @@
       }, { passive: true });
 
       document.addEventListener('visibilitychange', function () {
-        if (document.visibilityState === 'visible') autoRefresh('resume');
+        if (document.visibilityState === 'visible') {
+          autoRefresh('resume');
+          refreshAgentFeed(false);
+          if (state.tab === 'now') softRender();
+        }
       });
       window.addEventListener('pageshow', function (e) {
         if (e.persisted) autoRefresh('resume');
@@ -4391,6 +5349,10 @@
       setInterval(function () {
         if (document.visibilityState === 'visible') autoRefresh('interval');
       }, SYNC_INTERVAL_MS);
+      // Keep "Leave by" / "Join now" timing fresh while the Now screen is open.
+      setInterval(function () {
+        if (document.visibilityState === 'visible' && state.tab === 'now') softRender();
+      }, 60 * 1000);
 
       render();
 
@@ -4404,6 +5366,8 @@
         submitAsk(askParam.slice(0, 300));
       } else if (oauthResult.kind === 'success') runSync();
       else if (oauthResult.kind === 'none') autoRefresh('launch');
+      refreshAgentFeed(true);
+      if (oauthResult.kind === 'none') refreshOrderHistory(false);
     }
 
     init();

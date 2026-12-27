@@ -4,6 +4,24 @@ A zero-dependency, Material 3 standalone `index.html` daily brief built for **iP
 
 It **syncs automatically**: after a one-time Google sign-in, the phone itself pulls the next 24h of Google Calendar and a scoped Gmail watchlist (primary inbox, last 36h: security, finance, recruiting, docs, career; promotions/newsletters dropped) using **read-only** scopes. It refreshes on every open and every 5 minutes while visible. Nothing personal ever touches this repo or any server other than Google.
 
+## Now — the app opens on what you're about to need
+
+The first screen is a ranked list of things ready for one tap, computed on the phone the instant it opens (from cache; fresh data streams in behind it):
+
+| Signal | What appears |
+|---|---|
+| Meeting with a Meet link in ≤30 min | **Join now** |
+| Event with a physical address in the next 3h | **Leave by 4:35** → Uber (destination pre-filled), Rapido (address copied), Apple Maps |
+| Zepto / Blinkit / Instamart receipts in Gmail (metadata only, last 120 days) | **Groceries likely due** when you're at ~85% of your usual reorder gap, with your staples as 1-tap searches |
+| Swiggy / Uber / Rapido receipt times | **Order food? / Ride time?** around the hours you usually do it |
+| Security alerts, mail that needs a reply | **Check / Open in Gmail** |
+| Anything you tap in the app | Learned per time-of-day and weekday/weekend; after 2–3 repeats it shows up by itself at that time (e.g. *WhatsApp Mom* every evening) |
+| Optional always-on [brief-agent](https://github.com/tikoosaksham/brief-agent) | **Your Zepto cart is ready · 9 items · ₹642 → Pay in Zepto** (the agent pre-fills the cart; you only pay) |
+
+`×` hides a card for 3 hours. Shortcuts (WhatsApp/Telegram/Instagram chats, Uber to a place, Zepto/Blinkit/Instamart/Swiggy searches), Home/Work, travel time and staples live on the Now screen under **Teach me**. Everything learned stays in this phone's localStorage. No button can pay, order, book or send — each just opens the right app with things filled in.
+
+Agent pairing accepts only `https://*.ts.net` (Tailscale Funnel) or `https://*.trycloudflare.com` origins, pinned in the CSP.
+
 ## How auto-sync works
 
 - OAuth 2.0 implicit flow built by hand (no Google libraries): `response_type=token`, scopes `calendar.readonly` + `gmail.readonly`, random `state` checked on return (10-minute TTL); the token is stripped from the URL immediately.
